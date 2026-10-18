@@ -2,8 +2,12 @@
 
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
+import bcrypt from "bcryptjs";
+import { Role } from "@prisma/client";
 import { validateCustomFields, recordAuditLog } from "@/lib/customFields";
 import { detectCircularHierarchy } from "@/lib/hierarchy";
+import { parseDatabaseError } from "@/lib/validationError";
 
 export interface EmployeeInput {
   empCode: string;
@@ -126,143 +130,201 @@ export async function getEmployeeById(id: string) {
 }
 
 export async function createEmployee(data: EmployeeInput) {
-  // 1. Mandatory Fields Validation
-  if (!data.empCode?.trim()) throw new Error("Employee Code is required.");
-  if (!data.name?.trim()) throw new Error("Employee Name is required.");
-  if (!data.email?.trim()) throw new Error("Email Address is required.");
-  if (!data.phone?.trim()) throw new Error("Phone Number is required.");
-  if (!data.designation?.trim()) throw new Error("Designation is required.");
+  try {
+    // 1. Mandatory Fields Validation
+    if (!data.empCode?.trim()) throw new Error("Validation Error: Employee Code is required and cannot be empty.");
+    if (!data.name?.trim()) throw new Error("Validation Error: Employee Name is required and cannot be empty.");
+    if (!data.email?.trim()) throw new Error("Validation Error: Email Address is required and cannot be empty.");
+    if (!data.phone?.trim()) throw new Error("Validation Error: Phone Number is required and cannot be empty.");
+    if (!data.designation?.trim()) throw new Error("Validation Error: Designation is required and cannot be empty.");
 
-  // 2. Email & Code Uniqueness Check
-  const existingCode = await prisma.employee.findUnique({ where: { empCode: data.empCode.trim() } });
-  if (existingCode) throw new Error(`Employee with Code '${data.empCode}' already exists.`);
+    // 2. Email & Code Uniqueness Check
+    const existingCode = await prisma.employee.findUnique({ where: { empCode: data.empCode.trim().toUpperCase() } });
+    if (existingCode) throw new Error(`Validation Error: Employee Code '${data.empCode}' is already registered. Employee codes must be unique.`);
 
-  const existingEmail = await prisma.employee.findUnique({ where: { email: data.email.trim() } });
-  if (existingEmail) throw new Error(`Employee with Email '${data.email}' already exists.`);
+    const existingEmail = await prisma.employee.findUnique({ where: { email: data.email.trim().toLowerCase() } });
+    if (existingEmail) throw new Error(`Validation Error: Email Address '${data.email}' is already in use by another employee.`);
 
-  // 3. Circular Hierarchy Prevention
-  if (data.managerId) {
-    const cycle = await detectCircularHierarchy("NEW_EMPLOYEE", data.managerId);
-    if (cycle.isCircular) {
-      throw new Error(cycle.message || "Invalid reporting manager selection.");
+    // 3. Circular Hierarchy Prevention
+    if (data.managerId) {
+      const cycle = await detectCircularHierarchy("NEW_EMPLOYEE", data.managerId);
+      if (cycle.isCircular) {
+        throw new Error(cycle.message || "Invalid reporting manager selection: Circular loop detected.");
+      }
     }
-  }
 
-  // 4. Custom fields validation
-  let customFieldsData: any = data.customFields || {};
-  if (data.customFields && Object.keys(data.customFields).length > 0) {
-    const valResult = await validateCustomFields("EMPLOYEE", data.customFields);
-    if (!valResult.isValid) {
-      throw new Error(valResult.errors.map((e) => e.message).join(", "));
+    // 4. Custom fields validation
+    let customFieldsData: any = data.customFields || {};
+    if (data.customFields && Object.keys(data.customFields).length > 0) {
+      const valResult = await validateCustomFields("EMPLOYEE", data.customFields);
+      if (!valResult.isValid) {
+        throw new Error(valResult.errors.map((e) => e.message).join(", "));
+      }
+      customFieldsData = valResult.sanitizedValues;
     }
-    customFieldsData = valResult.sanitizedValues;
-  }
 
-  // 5. Creation
-  const employee = await prisma.employee.create({
-    data: {
-      empCode: data.empCode.trim().toUpperCase(),
-      name: data.name.trim(),
-      email: data.email.trim().toLowerCase(),
-      phone: data.phone.trim(),
-      designation: data.designation.trim(),
-      department: data.department?.trim() || "Field Sales",
-      status: data.status || "ACTIVE",
-      territoryId: data.territoryId || null,
-      territoryName: data.territoryName || null,
-      managerId: data.managerId || null,
-      effectiveStartDate: data.effectiveStartDate ? new Date(data.effectiveStartDate) : new Date(),
-      effectiveEndDate: data.effectiveEndDate ? new Date(data.effectiveEndDate) : null,
-      permissions: data.permissions || {
-        canView: true,
-        canCreate: true,
-        canEdit: true,
-        canDelete: false,
-        canImport: false,
-        canExport: true,
-        canAssign: false,
-        canTransfer: false,
-        isSuperAdmin: false,
+    // 5. Creation
+    const employee = await prisma.employee.create({
+      data: {
+        empCode: data.empCode.trim().toUpperCase(),
+        name: data.name.trim(),
+        email: data.email.trim().toLowerCase(),
+        phone: data.phone.trim(),
+        designation: data.designation.trim(),
+        department: data.department?.trim() || "Field Sales",
+        status: data.status || "ACTIVE",
+        territoryId: data.territoryId || null,
+        territoryName: data.territoryName || null,
+        managerId: data.managerId || null,
+        effectiveStartDate: data.effectiveStartDate ? new Date(data.effectiveStartDate) : new Date(),
+        effectiveEndDate: data.effectiveEndDate ? new Date(data.effectiveEndDate) : null,
+        permissions: data.permissions || {
+          canView: true,
+          canCreate: true,
+          canEdit: true,
+          canDelete: false,
+          canImport: false,
+          canExport: true,
+          canAssign: false,
+          canTransfer: false,
+          isSuperAdmin: false,
+        },
+        customFields: customFieldsData,
       },
-      customFields: customFieldsData,
-    },
-  });
+    });
 
-  // 6. Audit Logging
-  await recordAuditLog({
-    entityType: "EMPLOYEE",
-    entityId: employee.id,
-    action: "CREATE",
-    newValues: employee,
-    reason: `Registered employee ${employee.name} (${employee.empCode}) as ${employee.designation}`,
-  });
+    // 6. Ensure Linked User Login Credential exists
+    try {
+      let user = await prisma.user.findUnique({ where: { email: employee.email } });
+      if (!user) {
+        const defaultPasswordHash = await bcrypt.hash("password123", 10);
+        let role: Role = Role.SALES_REP;
+        const desig = (employee.designation || "").toLowerCase();
+        if (desig.includes("admin") || desig.includes("director") || desig.includes("zonal")) {
+          role = Role.SUPER_ADMIN;
+        } else if (desig.includes("manager") || desig.includes("asm")) {
+          role = Role.AREA_SALES_MANAGER;
+        }
 
-  revalidatePath("/employees");
-  return { success: true, employee };
+        user = await prisma.user.create({
+          data: {
+            email: employee.email,
+            passwordHash: defaultPasswordHash,
+            name: employee.name,
+            phone: employee.phone,
+            role,
+            isActive: employee.status !== "INACTIVE",
+          },
+        });
+      }
+
+      await prisma.employee.update({
+        where: { id: employee.id },
+        data: { userId: user.id },
+      });
+    } catch {
+      // Continue if user already linked
+    }
+
+    // 7. Audit Logging
+    await recordAuditLog({
+      entityType: "EMPLOYEE",
+      entityId: employee.id,
+      action: "CREATE",
+      newValues: employee,
+      reason: `Registered employee ${employee.name} (${employee.empCode}) as ${employee.designation}`,
+    });
+
+    revalidatePath("/employees");
+    return { success: true, employee };
+  } catch (err: any) {
+    throw new Error(parseDatabaseError(err));
+  }
 }
 
 export async function updateEmployee(id: string, data: Partial<EmployeeInput>) {
-  const existing = await prisma.employee.findUnique({ where: { id } });
-  if (!existing) throw new Error("Employee not found.");
+  try {
+    const existing = await prisma.employee.findUnique({ where: { id } });
+    if (!existing) throw new Error("Validation Error: Employee not found.");
 
-  // Check unique constraints if updated
-  if (data.empCode && data.empCode.trim().toUpperCase() !== existing.empCode) {
-    const dup = await prisma.employee.findUnique({ where: { empCode: data.empCode.trim().toUpperCase() } });
-    if (dup) throw new Error(`Employee Code '${data.empCode}' is already taken.`);
-  }
-
-  if (data.email && data.email.trim().toLowerCase() !== existing.email) {
-    const dup = await prisma.employee.findUnique({ where: { email: data.email.trim().toLowerCase() } });
-    if (dup) throw new Error(`Email Address '${data.email}' is already taken.`);
-  }
-
-  // Circular Reporting Loop Prevention!
-  if (data.managerId !== undefined && data.managerId !== existing.managerId) {
-    const cycle = await detectCircularHierarchy(id, data.managerId);
-    if (cycle.isCircular) {
-      throw new Error(cycle.message || "Circular reporting relationship detected!");
+    // Check unique constraints if updated
+    if (data.empCode && data.empCode.trim().toUpperCase() !== existing.empCode) {
+      const dup = await prisma.employee.findUnique({ where: { empCode: data.empCode.trim().toUpperCase() } });
+      if (dup) throw new Error(`Validation Error: Employee Code '${data.empCode}' is already taken.`);
     }
-  }
 
-  let customFieldsData = existing.customFields as any;
-  if (data.customFields) {
-    const valResult = await validateCustomFields("EMPLOYEE", data.customFields);
-    if (!valResult.isValid) {
-      throw new Error(valResult.errors.map((e) => e.message).join(", "));
+    if (data.email && data.email.trim().toLowerCase() !== existing.email) {
+      const dup = await prisma.employee.findUnique({ where: { email: data.email.trim().toLowerCase() } });
+      if (dup) throw new Error(`Validation Error: Email Address '${data.email}' is already taken.`);
     }
-    customFieldsData = valResult.sanitizedValues;
+
+    // Circular Reporting Loop Prevention!
+    if (data.managerId !== undefined && data.managerId !== existing.managerId) {
+      const cycle = await detectCircularHierarchy(id, data.managerId);
+      if (cycle.isCircular) {
+        throw new Error(cycle.message || "Invalid reporting manager: Circular reporting relationship detected!");
+      }
+    }
+
+    let customFieldsData = existing.customFields as any;
+    if (data.customFields) {
+      const valResult = await validateCustomFields("EMPLOYEE", data.customFields);
+      if (!valResult.isValid) {
+        throw new Error(valResult.errors.map((e) => e.message).join(", "));
+      }
+      customFieldsData = valResult.sanitizedValues;
+    }
+
+    const updated = await prisma.employee.update({
+      where: { id },
+      data: {
+        empCode: data.empCode ? data.empCode.trim().toUpperCase() : existing.empCode,
+        name: data.name ? data.name.trim() : existing.name,
+        email: data.email ? data.email.trim().toLowerCase() : existing.email,
+        phone: data.phone ? data.phone.trim() : existing.phone,
+        designation: data.designation ? data.designation.trim() : existing.designation,
+        department: data.department ? data.department.trim() : existing.department,
+        status: data.status !== undefined ? data.status : existing.status,
+        territoryId: data.territoryId !== undefined ? data.territoryId : existing.territoryId,
+        territoryName: data.territoryName !== undefined ? data.territoryName : existing.territoryName,
+        managerId: data.managerId !== undefined ? data.managerId : existing.managerId,
+        effectiveStartDate: data.effectiveStartDate ? new Date(data.effectiveStartDate) : existing.effectiveStartDate,
+        permissions: data.permissions !== undefined ? (data.permissions as any) : (existing.permissions as any),
+        customFields: customFieldsData as any,
+      },
+    });
+
+    // Sync linked user login credentials if email or name changed
+    if (existing.userId) {
+      try {
+        await prisma.user.update({
+          where: { id: existing.userId },
+          data: {
+            email: updated.email,
+            name: updated.name,
+            phone: updated.phone,
+            isActive: updated.status !== "INACTIVE",
+          },
+        });
+      } catch {
+        // Ignore user sync error
+      }
+    }
+
+    await recordAuditLog({
+      entityType: "EMPLOYEE",
+      entityId: id,
+      action: "UPDATE",
+      oldValues: existing,
+      newValues: updated,
+      reason: `Updated employee profile for ${updated.name}`,
+    });
+
+    revalidatePath("/employees");
+    return { success: true, employee: updated };
+  } catch (err: any) {
+    throw new Error(parseDatabaseError(err));
   }
-
-  const updated = await prisma.employee.update({
-    where: { id },
-    data: {
-      empCode: data.empCode ? data.empCode.trim().toUpperCase() : existing.empCode,
-      name: data.name ? data.name.trim() : existing.name,
-      email: data.email ? data.email.trim().toLowerCase() : existing.email,
-      phone: data.phone ? data.phone.trim() : existing.phone,
-      designation: data.designation ? data.designation.trim() : existing.designation,
-      department: data.department ? data.department.trim() : existing.department,
-      status: data.status !== undefined ? data.status : existing.status,
-      territoryId: data.territoryId !== undefined ? data.territoryId : existing.territoryId,
-      territoryName: data.territoryName !== undefined ? data.territoryName : existing.territoryName,
-      managerId: data.managerId !== undefined ? data.managerId : existing.managerId,
-      effectiveStartDate: data.effectiveStartDate ? new Date(data.effectiveStartDate) : existing.effectiveStartDate,
-      permissions: data.permissions !== undefined ? (data.permissions as any) : (existing.permissions as any),
-      customFields: customFieldsData as any,
-    },
-  });
-
-  await recordAuditLog({
-    entityType: "EMPLOYEE",
-    entityId: id,
-    action: "UPDATE",
-    oldValues: existing,
-    newValues: updated,
-    reason: `Updated employee profile for ${updated.name}`,
-  });
-
-  revalidatePath("/employees");
-  return { success: true, employee: updated };
 }
 
 /**
@@ -467,23 +529,46 @@ export async function toggleEmployeeStatus(
 }
 
 /**
- * Returns current logged-in employee profile (defaults to Rajesh Sharma / Super Admin)
+ * Returns current logged-in employee profile (linked to active user session, defaults to Super Admin)
  */
 export async function getCurrentUserProfile() {
-  let employee = await prisma.employee.findFirst({
-    where: {
-      OR: [
-        { email: { contains: "rajesh", mode: "insensitive" } },
-        { designation: { contains: "Admin", mode: "insensitive" } },
-        { status: "ACTIVE" },
-      ],
-    },
-    include: {
-      manager: true,
-      directReports: true,
-    },
-    orderBy: { createdAt: "asc" },
-  });
+  const cookieStore = await cookies();
+  const userIdCookie = cookieStore.get("sassist_user_id")?.value;
+
+  let employee = null;
+
+  if (userIdCookie) {
+    employee = await prisma.employee.findFirst({
+      where: {
+        OR: [
+          { userId: userIdCookie },
+          { user: { id: userIdCookie } },
+        ],
+      },
+      include: {
+        manager: true,
+        directReports: true,
+      },
+    });
+  }
+
+  // Fallback to first active admin employee
+  if (!employee) {
+    employee = await prisma.employee.findFirst({
+      where: {
+        OR: [
+          { email: { contains: "rajesh", mode: "insensitive" } },
+          { designation: { contains: "Admin", mode: "insensitive" } },
+          { status: "ACTIVE" },
+        ],
+      },
+      include: {
+        manager: true,
+        directReports: true,
+      },
+      orderBy: { createdAt: "asc" },
+    });
+  }
 
   // If no employee exists in DB, auto-seed default profile
   if (!employee) {

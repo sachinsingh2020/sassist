@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { validateCustomFields, recordAuditLog } from "@/lib/customFields";
+import { parseDatabaseError } from "@/lib/validationError";
 
 export interface ClientInput {
   clientCode: string;
@@ -167,16 +168,17 @@ export async function checkClientDuplicate(
 }
 
 export async function createClient(data: ClientInput) {
-  // 1. Mandatory Validations
-  if (!data.clientCode?.trim()) throw new Error("Client Code is required.");
-  if (!data.businessName?.trim()) throw new Error("Business Name is required.");
-  if (!data.contactName?.trim()) throw new Error("Contact Person Name is required.");
-  if (!data.phone?.trim()) throw new Error("Phone Number is required.");
+  try {
+    // 1. Mandatory Validations
+    if (!data.clientCode?.trim()) throw new Error("Validation Error: Client Code is required and cannot be empty.");
+    if (!data.businessName?.trim()) throw new Error("Validation Error: Business Name is required and cannot be empty.");
+    if (!data.contactName?.trim()) throw new Error("Validation Error: Contact Person Name is required and cannot be empty.");
+    if (!data.phone?.trim()) throw new Error("Validation Error: Phone Number is required and cannot be empty.");
 
-  // Conditional Required Rules per Client Type
-  if (data.clientType === "CUSTOMER" && !data.addressId) {
-    throw new Error("Registered Customer type requires an associated Address from Address Master.");
-  }
+    // Conditional Required Rules per Client Type
+    if (data.clientType === "CUSTOMER" && !data.addressId) {
+      throw new Error("Validation Error: Registered Customer type requires an associated Address from Address Master.");
+    }
 
   // 2. Duplicate Detection
   const dup = await checkClientDuplicate(data.businessName, data.phone, data.email);
@@ -257,24 +259,28 @@ export async function createClient(data: ClientInput) {
     console.error("Client automation trigger error:", err);
   }
 
-  revalidatePath("/leads");
-  return { success: true, client };
+    revalidatePath("/leads");
+    return { success: true, client };
+  } catch (err: any) {
+    throw new Error(parseDatabaseError(err));
+  }
 }
 
 export async function updateClient(id: string, data: Partial<ClientInput>) {
-  const existing = await prisma.client.findUnique({ where: { id } });
-  if (!existing) throw new Error("Client record not found.");
+  try {
+    const existing = await prisma.client.findUnique({ where: { id } });
+    if (!existing) throw new Error("Validation Error: Client record not found.");
 
-  // Duplicate Check
-  if (data.businessName || data.phone || data.email) {
-    const name = data.businessName || existing.businessName;
-    const phone = data.phone || existing.phone;
-    const email = data.email !== undefined ? data.email : existing.email;
-    const dup = await checkClientDuplicate(name, phone, email, id);
-    if (dup) {
-      throw new Error(`Another client with matching Phone or Business Name already exists.`);
+    // Duplicate Check
+    if (data.businessName || data.phone || data.email) {
+      const name = data.businessName || existing.businessName;
+      const phone = data.phone || existing.phone;
+      const email = data.email !== undefined ? data.email : existing.email;
+      const dup = await checkClientDuplicate(name, phone, email, id);
+      if (dup) {
+        throw new Error(`Validation Error: Another client with matching Phone or Business Name already exists.`);
+      }
     }
-  }
 
   // Custom Fields Validation
   let customFieldsData = existing.customFields as any;
@@ -334,8 +340,11 @@ export async function updateClient(id: string, data: Partial<ClientInput>) {
     reason: `Client profile updated (${updated.businessName})`,
   });
 
-  revalidatePath("/leads");
-  return { success: true, client: updated };
+    revalidatePath("/leads");
+    return { success: true, client: updated };
+  } catch (err: any) {
+    throw new Error(parseDatabaseError(err));
+  }
 }
 
 /**

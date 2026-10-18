@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { validateCustomFields, recordAuditLog } from "@/lib/customFields";
+import { parseDatabaseError } from "@/lib/validationError";
 
 export interface ProductFilterInput {
   search?: string;
@@ -123,21 +124,22 @@ export async function getCategories() {
 }
 
 export async function createProduct(input: CreateProductInput) {
-  // 1. Validations
-  if (!input.sku || input.sku.trim() === "") {
-    throw new Error("Product SKU is mandatory and must be unique.");
-  }
+  try {
+    // 1. Validations
+    if (!input.sku || input.sku.trim() === "") {
+      throw new Error("Validation Error: Product SKU is mandatory and cannot be empty.");
+    }
 
-  const existingSku = await prisma.product.findUnique({
-    where: { sku: input.sku.trim().toUpperCase() },
-  });
-  if (existingSku) {
-    throw new Error(`A product with SKU '${input.sku}' already exists.`);
-  }
+    const existingSku = await prisma.product.findUnique({
+      where: { sku: input.sku.trim().toUpperCase() },
+    });
+    if (existingSku) {
+      throw new Error(`Validation Error: A product with SKU '${input.sku}' already exists. SKU must be unique.`);
+    }
 
-  if (input.mrp < 0 || input.distributorPrice < 0 || input.retailerPrice < 0 || (input.basePrice && input.basePrice < 0)) {
-    throw new Error("Prices cannot be negative.");
-  }
+    if (input.mrp < 0 || input.distributorPrice < 0 || input.retailerPrice < 0 || (input.basePrice && input.basePrice < 0)) {
+      throw new Error("Validation Error: Prices cannot be negative.");
+    }
 
   if (input.stockQuantity < 0) {
     throw new Error("Stock quantity cannot be negative.");
@@ -217,29 +219,33 @@ export async function createProduct(input: CreateProductInput) {
     reason: `Product '${product.name}' (${product.sku}) registered into catalog`,
   });
 
-  revalidatePath("/products");
-  revalidatePath("/");
-  return { success: true, product };
+    revalidatePath("/products");
+    revalidatePath("/");
+    return { success: true, product };
+  } catch (err: any) {
+    throw new Error(parseDatabaseError(err));
+  }
 }
 
 export async function updateProduct(input: UpdateProductInput) {
-  const existing = await prisma.product.findUnique({
-    where: { id: input.id },
-  });
-
-  if (!existing) {
-    throw new Error("Product not found.");
-  }
-
-  // SKU conflict check if updated
-  if (input.sku && input.sku.trim().toUpperCase() !== existing.sku) {
-    const skuConflict = await prisma.product.findUnique({
-      where: { sku: input.sku.trim().toUpperCase() },
+  try {
+    const existing = await prisma.product.findUnique({
+      where: { id: input.id },
     });
-    if (skuConflict) {
-      throw new Error(`SKU '${input.sku}' is already assigned to another product.`);
+
+    if (!existing) {
+      throw new Error("Validation Error: Product not found.");
     }
-  }
+
+    // SKU conflict check if updated
+    if (input.sku && input.sku.trim().toUpperCase() !== existing.sku) {
+      const skuConflict = await prisma.product.findUnique({
+        where: { sku: input.sku.trim().toUpperCase() },
+      });
+      if (skuConflict) {
+        throw new Error(`Validation Error: SKU '${input.sku}' is already assigned to another product. SKU must be unique.`);
+      }
+    }
 
   // Validate non-negative values
   if (input.mrp !== undefined && input.mrp < 0) throw new Error("MRP cannot be negative.");
@@ -324,8 +330,11 @@ export async function updateProduct(input: UpdateProductInput) {
     reason: input.priceChangeReason || "Product catalog details updated",
   });
 
-  revalidatePath("/products");
-  return { success: true, product: updated };
+    revalidatePath("/products");
+    return { success: true, product: updated };
+  } catch (err: any) {
+    throw new Error(parseDatabaseError(err));
+  }
 }
 
 export async function deleteProduct(id: string) {

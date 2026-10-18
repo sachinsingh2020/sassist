@@ -30,6 +30,7 @@ import {
   Layers,
   ArrowUpDown,
   ShieldAlert,
+  Lock,
 } from "lucide-react";
 import DynamicFormRenderer, { FieldDefinitionDTO } from "@/components/custom-fields/DynamicFormRenderer";
 import { DynamicTableHeaders, DynamicTableRowCells } from "@/components/custom-fields/DynamicTableColumns";
@@ -41,6 +42,7 @@ import {
 } from "@/lib/bulkImportClient";
 import Link from "next/link";
 import RefreshButton from "@/components/RefreshButton";
+import { useAuth } from "@/components/AuthProvider";
 
 interface ProductClientProps {
   initialProducts: any[];
@@ -53,6 +55,9 @@ export default function ProductClient({
   categories,
   fieldDefinitions = [],
 }: ProductClientProps) {
+  const { canWrite } = useAuth();
+  const writable = canWrite("products");
+
   const [products, setProducts] = useState(initialProducts);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("ALL");
@@ -458,30 +463,34 @@ export default function ProductClient({
             Custom Fields
           </Link>
 
-          <button
-            onClick={() => {
-              if (selectedProductIds.length === 0) {
-                alert("Please select one or more products using the table checkboxes first.");
-                return;
-              }
-              setIsBulkPriceModalOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 transition"
-          >
-            <DollarSign className="w-3.5 h-3.5 text-amber-600" />
-            Bulk Price Revision ({selectedProductIds.length})
-          </button>
+          {writable && (
+            <>
+              <button
+                onClick={() => {
+                  if (selectedProductIds.length === 0) {
+                    alert("Please select one or more products using the table checkboxes first.");
+                    return;
+                  }
+                  setIsBulkPriceModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 transition"
+              >
+                <DollarSign className="w-3.5 h-3.5 text-amber-600" />
+                Bulk Price Revision ({selectedProductIds.length})
+              </button>
 
-          <button
-            onClick={() => {
-              setImportStep("UPLOAD");
-              setIsBulkImportModalOpen(true);
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 transition"
-          >
-            <Upload className="w-3.5 h-3.5 text-emerald-600" />
-            Import Excel/CSV
-          </button>
+              <button
+                onClick={() => {
+                  setImportStep("UPLOAD");
+                  setIsBulkImportModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 hover:bg-slate-50 text-slate-700 transition"
+              >
+                <Upload className="w-3.5 h-3.5 text-emerald-600" />
+                Import Excel/CSV
+              </button>
+            </>
+          )}
 
           <RefreshButton label="Refresh" />
 
@@ -493,18 +502,34 @@ export default function ProductClient({
             Export CSV
           </button>
 
-          <button
-            onClick={() => {
-              resetForm();
-              setIsAddModalOpen(true);
-            }}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold shadow-sm transition"
-          >
-            <Plus className="h-4 w-4" />
-            Add SKU
-          </button>
+          {writable ? (
+            <button
+              onClick={() => {
+                resetForm();
+                setIsAddModalOpen(true);
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold shadow-sm transition"
+            >
+              <Plus className="h-4 w-4" />
+              Add SKU
+            </button>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-amber-50 border border-amber-200 text-amber-700">
+              <Lock className="w-3.5 h-3.5 text-amber-500" />
+              Read-Only Mode
+            </span>
+          )}
         </div>
       </div>
+
+      {!writable && (
+        <div className="flex items-center gap-2 p-3 text-xs bg-amber-50 border border-amber-200 text-amber-800 rounded-xl">
+          <Lock className="w-4 h-4 shrink-0 text-amber-600" />
+          <span>
+            <strong>Read-Only Access:</strong> You have viewing rights for Product Master & Price Catalog. Adding new SKUs, revising prices, and importing/deleting products is restricted by your administrator.
+          </span>
+        </div>
+      )}
 
       {/* Alert Notification */}
       {message && (
@@ -744,20 +769,28 @@ export default function ProductClient({
                     <DynamicTableRowCells fields={fieldDefinitions} customFields={p.customFields} />
                     <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1.5">
-                        <button
-                          onClick={() => handleOpenEdit(p)}
-                          title="Edit Product"
-                          className="p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-indigo-600"
-                        >
-                          <Edit className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          onClick={() => handleDelete(p.id, p.name)}
-                          title="Delete Product"
-                          className="p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-rose-600"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
+                        {writable ? (
+                          <>
+                            <button
+                              onClick={() => handleOpenEdit(p)}
+                              title="Edit Product"
+                              className="p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-indigo-600"
+                            >
+                              <Edit className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              onClick={() => handleDelete(p.id, p.name)}
+                              title="Delete Product"
+                              className="p-1 rounded hover:bg-slate-100 text-slate-500 hover:text-rose-600"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </>
+                        ) : (
+                          <span title="Read-Only">
+                            <Lock className="w-3.5 h-3.5 text-slate-400" />
+                          </span>
+                        )}
                       </div>
                     </td>
                   </tr>

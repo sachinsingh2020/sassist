@@ -166,6 +166,8 @@ export async function getActiveFieldDefinitions(module: ModuleName) {
   });
 }
 
+import { parseDatabaseError } from "@/lib/validationError";
+
 export async function createRetailer(formData: {
   storeName: string;
   ownerName: string;
@@ -177,21 +179,29 @@ export async function createRetailer(formData: {
   lat?: number;
   lng?: number;
 }) {
-  const retailer = await prisma.retailer.create({
-    data: {
-      storeName: formData.storeName,
-      ownerName: formData.ownerName,
-      phone: formData.phone,
-      address: formData.address,
-      gstin: formData.gstin || null,
-      beatId: formData.beatId,
-      distributorId: formData.distributorId,
-      lat: formData.lat || 28.6139,
-      lng: formData.lng || 77.2090,
-    },
-  });
+  try {
+    if (!formData.storeName?.trim()) throw new Error("Validation Error: Store Name is required and cannot be empty.");
+    if (!formData.ownerName?.trim()) throw new Error("Validation Error: Owner Name is required and cannot be empty.");
+    if (!formData.phone?.trim()) throw new Error("Validation Error: Contact Phone is required and cannot be empty.");
 
-  revalidatePath("/");
-  revalidatePath("/retailers");
-  return { success: true, retailer };
+    const retailer = await prisma.retailer.create({
+      data: {
+        storeName: formData.storeName.trim(),
+        ownerName: formData.ownerName.trim(),
+        phone: formData.phone.trim(),
+        address: formData.address.trim(),
+        gstin: formData.gstin?.trim() || null,
+        beatId: formData.beatId,
+        distributorId: formData.distributorId,
+        lat: formData.lat || 28.6139,
+        lng: formData.lng || 77.2090,
+      },
+    });
+
+    revalidatePath("/");
+    revalidatePath("/retailers");
+    return { success: true, retailer };
+  } catch (err: any) {
+    throw new Error(parseDatabaseError(err));
+  }
 }
