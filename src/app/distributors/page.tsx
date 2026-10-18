@@ -1,5 +1,7 @@
 import { getDistributors } from "@/actions/masters";
 import { Truck, MapPin, Phone, Mail, Building2, ShieldCheck } from "lucide-react";
+import ExportButton from "@/components/ExportButton";
+import RefreshButton from "@/components/RefreshButton";
 
 export const dynamic = "force-dynamic";
 
@@ -8,14 +10,33 @@ export default async function DistributorsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-          <Truck className="h-5 w-5 text-amber-600" />
-          Distributor & Stockist Network Master
-        </h1>
-        <p className="text-xs text-slate-500 mt-1">
-          Registered primary channel partners responsible for warehouse holding, primary order intake, and secondary fulfillment to retailers.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+            <Truck className="h-5 w-5 text-amber-600" />
+            Distributor & Stockist Network Master
+          </h1>
+          <p className="text-xs text-slate-500 mt-1">
+            Registered primary channel partners responsible for warehouse holding, primary order intake, and secondary fulfillment to retailers.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <RefreshButton label="Refresh" />
+          <ExportButton
+            data={distributors.map((d) => ({
+              Code: d.code,
+              Name: d.name,
+              Territory: d.territory.name,
+              Zone: d.territory.zone,
+              Phone: d.phone,
+              Email: d.email,
+              GSTIN: d.gstin,
+              Address: d.address,
+            }))}
+            filename="distributors_network.csv"
+            label="Export Distributors"
+          />
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

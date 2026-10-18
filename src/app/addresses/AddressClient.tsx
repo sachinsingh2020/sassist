@@ -46,6 +46,7 @@ import {
   DynamicTableHeaders,
   DynamicTableRowCells,
 } from "@/components/custom-fields/DynamicTableColumns";
+import RefreshButton from "@/components/RefreshButton";
 import {
   parseFileToRows,
   autoMapHeaders,
@@ -437,6 +438,8 @@ export default function AddressClient({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <RefreshButton label="Refresh" />
+
           <button
             onClick={handleExportCSV}
             className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition shadow-xs"

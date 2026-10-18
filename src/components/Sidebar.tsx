@@ -1,7 +1,9 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import ProfileModal from "./ProfileModal";
 import {
   LayoutDashboard,
   Package,
@@ -24,6 +26,8 @@ import {
   Zap,
   Clock,
   UploadCloud,
+  CheckCheck,
+  ListOrdered,
   X,
 } from "lucide-react";
 
@@ -35,6 +39,7 @@ const navigationItems = [
   { name: "Mobile POS Terminal", href: "/pos", icon: ShoppingBag },
   { name: "Executive BI Analytics", href: "/analytics", icon: BarChart3 },
   { name: "GPS Visit Audit Log", href: "/visits", icon: Compass },
+  { name: "Approval Workflows", href: "/approvals", icon: CheckCheck },
   { name: "Client / Lead Master", href: "/clients", icon: UserCheck },
   { name: "Address Master", href: "/addresses", icon: Building2 },
   { name: "Employee Hierarchy Master", href: "/employees", icon: Users },
@@ -48,6 +53,7 @@ const navigationItems = [
   { name: "Automation Rules Master", href: "/automation", icon: Zap },
   { name: "Job Scheduler", href: "/schedule", icon: Clock },
   { name: "Universal Data Importer", href: "/imports", icon: UploadCloud },
+  { name: "Picklist Dropdowns", href: "/admin/picklists", icon: ListOrdered },
   { name: "Dynamic Field Builder", href: "/admin/custom-fields", icon: Sliders },
 ];
 
@@ -58,6 +64,7 @@ interface SidebarProps {
 
 export default function Sidebar({ onClose, isMobile = false }: SidebarProps) {
   const pathname = usePathname();
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
 
   const handleLinkClick = () => {
     if (isMobile && onClose) {
@@ -141,16 +148,27 @@ export default function Sidebar({ onClose, isMobile = false }: SidebarProps) {
 
       {/* Footer Profile info */}
       <div className="p-3.5 border-t border-slate-800 bg-slate-950/40">
-        <div className="flex items-center gap-3">
-          <div className="h-8 w-8 rounded-full bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 flex items-center justify-center font-bold text-xs">
+        <button
+          onClick={() => setProfileModalOpen(true)}
+          className="w-full flex items-center gap-3 text-left hover:bg-slate-800/60 p-1.5 -m-1.5 rounded-xl transition group"
+          title="Click to view & edit your profile details"
+        >
+          <div className="h-8 w-8 rounded-full bg-gradient-to-tr from-indigo-500 to-rose-500 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-xs">
             RS
           </div>
-          <div className="overflow-hidden">
-            <p className="text-xs font-semibold text-white truncate">Rajesh Sharma</p>
-            <p className="text-[10px] text-slate-400 font-mono">SUPER_ADMIN</p>
+          <div className="overflow-hidden flex-1">
+            <p className="text-xs font-semibold text-white truncate group-hover:text-indigo-400 transition">
+              Rajesh Sharma
+            </p>
+            <p className="text-[10px] text-slate-400 font-mono">SUPER_ADMIN • Edit Profile</p>
           </div>
-        </div>
+        </button>
       </div>
+
+      <ProfileModal
+        isOpen={profileModalOpen}
+        onClose={() => setProfileModalOpen(false)}
+      />
     </aside>
   );
 }

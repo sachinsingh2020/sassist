@@ -1,5 +1,7 @@
 import { getBeats } from "@/actions/masters";
 import { MapPin, Calendar, User, Store, Route } from "lucide-react";
+import ExportButton from "@/components/ExportButton";
+import RefreshButton from "@/components/RefreshButton";
 
 export const dynamic = "force-dynamic";
 
@@ -8,14 +10,32 @@ export default async function BeatsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-          <Route className="h-5 w-5 text-purple-600" />
-          Beats & Route Planning Master
-        </h1>
-        <p className="text-xs text-slate-500 mt-1">
-          Pre-defined market routes organized by Day of Week, assigned to Field Officers (FSO) to ensure regular retail coverage.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
+            <Route className="h-5 w-5 text-purple-600" />
+            Beats & Route Planning Master
+          </h1>
+          <p className="text-xs text-slate-500 mt-1">
+            Pre-defined market routes organized by Day of Week, assigned to Field Officers (FSO) to ensure regular retail coverage.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <RefreshButton label="Refresh" />
+          <ExportButton
+            data={beats.map((b) => ({
+              Code: b.code,
+              Name: b.name,
+              Territory: b.territory.name,
+              City: b.territory.city,
+              DayOfWeek: b.dayOfWeek,
+              AssignedTo: b.assignedTo?.name || "Unassigned",
+              Outlets: b._count.retailers,
+            }))}
+            filename="beats_routes.csv"
+            label="Export Beats"
+          />
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

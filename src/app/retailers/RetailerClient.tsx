@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { createRetailer } from "@/actions/masters";
 import { Store, Plus, Search, Filter, MapPin, CheckCircle2, Phone, User } from "lucide-react";
+import ExportButton from "@/components/ExportButton";
+import RefreshButton from "@/components/RefreshButton";
 
 interface RetailerClientProps {
   initialRetailers: any[];
@@ -92,13 +94,29 @@ export default function RetailerClient({
           </p>
         </div>
 
-        <button
-          onClick={() => setIsModalOpen(true)}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition"
-        >
-          <Plus className="h-4 w-4" />
-          Onboard New Retailer
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <RefreshButton label="Refresh" />
+          <ExportButton
+            data={retailers.map((r) => ({
+              StoreName: r.storeName,
+              OwnerName: r.ownerName,
+              Phone: r.phone,
+              Address: r.address,
+              Beat: r.beat?.name,
+              Distributor: r.distributor?.name,
+              GSTIN: r.gstin,
+            }))}
+            filename="retailers_network.csv"
+            label="Export Retailers"
+          />
+          <button
+            onClick={() => setIsModalOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-sm transition"
+          >
+            <Plus className="h-4 w-4" />
+            Onboard New Retailer
+          </button>
+        </div>
       </div>
 
       {message && (

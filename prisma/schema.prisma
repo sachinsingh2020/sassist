@@ -783,3 +783,98 @@ model BulkImportJob {
   @@index([createdAt])
 }
 
+model ApprovalHierarchyRule {
+  id                    String    @id @default(uuid())
+  approvalType          String    // EMPLOYEE_PROFILE_CHANGE, CLIENT_CHANGE, EXPENSE_APPROVAL, LEAVE_ATTENDANCE_APPROVAL, ORDER_DISCOUNT_APPROVAL
+  name                  String
+  description           String?
+  approverRole          String?   @default("SUPER_ADMIN") // SUPER_ADMIN, AREA_SALES_MANAGER, REGIONAL_DIRECTOR
+  approverType          String    @default("ROLE_BASED") // REPORTING_MANAGER, ROLE_BASED, SPECIFIC_USER
+  specificApproverId    String?
+  specificApproverName  String?
+  isActive              Boolean   @default(true)
+  autoApproveAfterHours Int?      @default(48)
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @default(now()) @updatedAt
+
+  @@index([approvalType])
+  @@index([isActive])
+}
+
+model ApprovalRequest {
+  id               String                @id @default(uuid())
+  approvalType     String                // EMPLOYEE_PROFILE_CHANGE, CLIENT_CHANGE, etc.
+  entityType       String                // EMPLOYEE, CLIENT, etc.
+  entityId         String
+  entityName       String?
+  requestedById    String
+  requestedByName  String
+  requestedByEmail String
+  approverId       String?
+  approverName     String?
+  approverRole     String?
+  status           String                @default("PENDING") // PENDING, PARTIALLY_APPROVED, APPROVED, REJECTED
+  submittedReason  String?
+  finalDecisionAt  DateTime?
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @default(now()) @updatedAt
+  items            ApprovalRequestItem[]
+
+  @@index([status])
+  @@index([approvalType])
+  @@index([entityType, entityId])
+  @@index([requestedById])
+}
+
+model ApprovalRequestItem {
+  id              String          @id @default(uuid())
+  requestId       String
+  request         ApprovalRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  fieldKey        String          // e.g. phone, department, territoryName, designation
+  fieldLabel      String          // e.g. Phone Number, Department, Territory
+  oldValue        String?
+  newValue        String?
+  status          String          @default("PENDING") // PENDING, APPROVED, REJECTED
+  reviewedAt      DateTime?
+  reviewedBy      String?
+  rejectionReason String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @default(now()) @updatedAt
+
+  @@index([requestId])
+  @@index([status])
+}
+
+model AppNotification {
+  id             String   @id @default(uuid())
+  recipientEmail String
+  recipientName  String?
+  title          String
+  message        String
+  type           String   @default("INFO") // APPROVAL_SUBMITTED, APPROVAL_DECISION, SYSTEM
+  metadata       Json?
+  isRead         Boolean  @default(false)
+  emailSent      Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  @@index([recipientEmail])
+  @@index([isRead])
+}
+
+model PicklistOption {
+  id          String   @id @default(uuid())
+  category    String   // DESIGNATION, DEPARTMENT, CLIENT_TYPE, STAGE, TERRITORY_ZONE, etc.
+  label       String
+  value       String
+  description String?
+  colorBadge  String?
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  isDefault   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+
+  @@index([category])
+  @@index([isActive])
+}
+

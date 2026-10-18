@@ -15,6 +15,8 @@ import {
   ChevronUp,
   Package,
 } from "lucide-react";
+import ExportButton from "@/components/ExportButton";
+import RefreshButton from "@/components/RefreshButton";
 
 interface OrdersListClientProps {
   orders: any[];
@@ -53,13 +55,29 @@ export default function OrdersListClient({ orders }: OrdersListClientProps) {
           </p>
         </div>
 
-        <Link
-          href="/orders/new"
-          className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold shadow-sm transition"
-        >
-          <Plus className="h-4 w-4" />
-          Take New Order
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <RefreshButton label="Refresh" />
+          <ExportButton
+            data={orders.map((o) => ({
+              OrderNumber: o.orderNumber,
+              Retailer: o.retailer?.storeName,
+              Distributor: o.distributor?.name,
+              Rep: o.rep?.name,
+              TotalAmount: o.totalAmount,
+              Status: o.status,
+              Date: o.createdAt,
+            }))}
+            filename="orders_register.csv"
+            label="Export Orders"
+          />
+          <Link
+            href="/orders/new"
+            className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold shadow-sm transition"
+          >
+            <Plus className="h-4 w-4" />
+            Take New Order
+          </Link>
+        </div>
       </div>
 
       {/* Filter and Search Bar */}

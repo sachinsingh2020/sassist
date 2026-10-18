@@ -40,6 +40,7 @@ import {
   exportRecordsToCsv,
 } from "@/lib/bulkImportClient";
 import Link from "next/link";
+import RefreshButton from "@/components/RefreshButton";
 
 interface ProductClientProps {
   initialProducts: any[];
@@ -481,6 +482,8 @@ export default function ProductClient({
             <Upload className="w-3.5 h-3.5 text-emerald-600" />
             Import Excel/CSV
           </button>
+
+          <RefreshButton label="Refresh" />
 
           <button
             onClick={handleExportCsv}

@@ -36,7 +36,10 @@ import {
   createDelegatedAccess,
   revokeDelegatedAccess,
   getEmployeeById,
+  toggleEmployeeStatus,
 } from "@/actions/employee";
+import ExportButton from "@/components/ExportButton";
+import RefreshButton from "@/components/RefreshButton";
 import DynamicFormRenderer, {
   FieldDefinitionDTO,
 } from "@/components/custom-fields/DynamicFormRenderer";
@@ -55,12 +58,16 @@ interface EmployeeClientProps {
     departments: number;
   };
   fieldDefinitions?: FieldDefinitionDTO[];
+  designationOptions?: Array<{ id: string; label: string; value: string }>;
+  departmentOptions?: Array<{ id: string; label: string; value: string }>;
 }
 
 export default function EmployeeClient({
   initialEmployees,
   stats: initialStats,
   fieldDefinitions = [],
+  designationOptions = [],
+  departmentOptions = [],
 }: EmployeeClientProps) {
   const [employees, setEmployees] = useState(initialEmployees);
   const [stats, setStats] = useState(initialStats);
@@ -283,6 +290,30 @@ export default function EmployeeClient({
     }
   };
 
+  // Direct 1-Click Status Switcher (Active <-> Inactive, Vacant <-> Active)
+  const handleQuickStatusToggle = async (
+    employeeId: string,
+    newStatus: "ACTIVE" | "INACTIVE" | "VACANT" | "ON_LEAVE"
+  ) => {
+    try {
+      const res = await toggleEmployeeStatus(employeeId, newStatus);
+      if (res.success && res.employee) {
+        setEmployees((prev) =>
+          prev.map((e) => (e.id === employeeId ? { ...e, status: newStatus } : e))
+        );
+        setStats((prev) => {
+          const next = { ...prev };
+          if (newStatus === "ACTIVE") next.active++;
+          if (newStatus === "VACANT") next.vacant++;
+          if (newStatus === "ON_LEAVE") next.onLeave++;
+          return next;
+        });
+      }
+    } catch (err: any) {
+      alert("Error updating status: " + err.message);
+    }
+  };
+
   // Hierarchy Tree Builder Helper
   const hierarchyTree = useMemo(() => {
     const map = new Map<string, any>();
@@ -320,7 +351,10 @@ export default function EmployeeClient({
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <RefreshButton label="Refresh" />
+          <ExportButton data={employees} filename="employee_directory.csv" label="Export Staff" />
+
           {/* View Toggle */}
           <div className="flex rounded-lg border border-slate-200 dark:border-slate-800 p-0.5 bg-slate-100 dark:bg-slate-950">
             <button
@@ -417,10 +451,20 @@ export default function EmployeeClient({
             className="text-xs py-2 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 focus:outline-none"
           >
             <option value="ALL">All Departments</option>
-            <option value="Field Sales">Field Sales</option>
-            <option value="Key Accounts">Key Accounts</option>
-            <option value="Trade Marketing">Trade Marketing</option>
-            <option value="Logistics & Supply">Logistics & Supply</option>
+            {departmentOptions.length > 0 ? (
+              departmentOptions.map((dept) => (
+                <option key={dept.id} value={dept.value}>
+                  {dept.label}
+                </option>
+              ))
+            ) : (
+              <>
+                <option value="Field Sales">Field Sales</option>
+                <option value="Key Accounts">Key Accounts</option>
+                <option value="Trade Marketing">Trade Marketing</option>
+                <option value="Logistics & Supply">Logistics & Supply</option>
+              </>
+            )}
           </select>
 
           <select
@@ -586,35 +630,72 @@ export default function EmployeeClient({
                           <Edit2 className="w-3.5 h-3.5" />
                         </button>
 
-                        {/* If Vacant, offer Occupy action */}
-                        {emp.status === "VACANT" ? (
+                        {/* Direct 1-Click Status Toggles */}
+                        {emp.status === "ACTIVE" && (
+                          <>
+                            <button
+                              onClick={() => handleQuickStatusToggle(emp.id, "INACTIVE")}
+                              className="px-2 py-1 text-[10px] font-bold rounded-md bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition"
+                              title="Set Inactive"
+                            >
+                              Deactivate
+                            </button>
+                            <button
+                              onClick={() => handleQuickStatusToggle(emp.id, "VACANT")}
+                              className="px-2 py-1 text-[10px] font-bold rounded-md bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 transition"
+                              title="Mark Position Vacant"
+                            >
+                              Vacate
+                            </button>
+                          </>
+                        )}
+
+                        {emp.status === "INACTIVE" && (
                           <button
-                            onClick={() => {
-                              setOccupyTarget(emp);
-                              setReplacementForm({
-                                empCode: `EMP-${(employees.length + 101).toString()}`,
-                                name: "",
-                                email: "",
-                                phone: "",
-                                reassignDirectReports: true,
-                              });
-                              setOccupyModalOpen(true);
-                            }}
-                            className="px-2 py-1 text-[10px] font-bold rounded-md bg-amber-500 hover:bg-amber-600 text-white shadow-xs"
-                            title="Occupy Vacant Position"
+                            onClick={() => handleQuickStatusToggle(emp.id, "ACTIVE")}
+                            className="px-2 py-1 text-[10px] font-bold rounded-md bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition"
+                            title="Re-activate Employee"
                           >
-                            Occupy
+                            Set Active
                           </button>
-                        ) : (
+                        )}
+
+                        {emp.status === "VACANT" && (
+                          <>
+                            <button
+                              onClick={() => handleQuickStatusToggle(emp.id, "ACTIVE")}
+                              className="px-2 py-1 text-[10px] font-bold rounded-md bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition"
+                              title="Unvacate / Restore Active"
+                            >
+                              Unvacate
+                            </button>
+                            <button
+                              onClick={() => {
+                                setOccupyTarget(emp);
+                                setReplacementForm({
+                                  empCode: `EMP-${(employees.length + 101).toString()}`,
+                                  name: "",
+                                  email: "",
+                                  phone: "",
+                                  reassignDirectReports: true,
+                                });
+                                setOccupyModalOpen(true);
+                              }}
+                              className="px-2 py-1 text-[10px] font-bold rounded-md bg-amber-500 hover:bg-amber-600 text-white shadow-xs"
+                              title="Occupy with New Replacement"
+                            >
+                              Occupy
+                            </button>
+                          </>
+                        )}
+
+                        {emp.status === "ON_LEAVE" && (
                           <button
-                            onClick={() => {
-                              setVacantTarget(emp);
-                              setVacantModalOpen(true);
-                            }}
-                            className="p-1.5 text-slate-400 hover:text-amber-600 rounded-lg hover:bg-amber-50 dark:hover:bg-amber-950/40 transition"
-                            title="Mark Position as Vacant"
+                            onClick={() => handleQuickStatusToggle(emp.id, "ACTIVE")}
+                            className="px-2 py-1 text-[10px] font-bold rounded-md bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition"
+                            title="End Leave & Set Active"
                           >
-                            <UserX className="w-3.5 h-3.5" />
+                            End Leave
                           </button>
                         )}
 
@@ -743,32 +824,66 @@ export default function EmployeeClient({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Designation <span className="text-rose-500">*</span>
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      Designation <span className="text-rose-500">*</span>
+                    </label>
+                    <a
+                      href="/admin/picklists"
+                      target="_blank"
+                      className="text-[10px] text-indigo-500 hover:underline"
+                    >
+                      + Manage Picklists
+                    </a>
+                  </div>
                   <input
                     type="text"
+                    list="designation-options-list"
                     required
                     value={formState.designation}
                     placeholder="Area Sales Manager"
                     onChange={(e) => setFormState({ ...formState, designation: e.target.value })}
                     className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
                   />
+                  <datalist id="designation-options-list">
+                    {designationOptions.map((opt) => (
+                      <option key={opt.id} value={opt.value} />
+                    ))}
+                  </datalist>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Department
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      Department
+                    </label>
+                    <a
+                      href="/admin/picklists"
+                      target="_blank"
+                      className="text-[10px] text-indigo-500 hover:underline"
+                    >
+                      + Manage Picklists
+                    </a>
+                  </div>
                   <select
                     value={formState.department}
                     onChange={(e) => setFormState({ ...formState, department: e.target.value })}
                     className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-2"
                   >
-                    <option value="Field Sales">Field Sales</option>
-                    <option value="Key Accounts">Key Accounts</option>
-                    <option value="Trade Marketing">Trade Marketing</option>
-                    <option value="Logistics & Supply">Logistics & Supply</option>
+                    {departmentOptions.length > 0 ? (
+                      departmentOptions.map((opt) => (
+                        <option key={opt.id} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))
+                    ) : (
+                      <>
+                        <option value="Field Sales">Field Sales</option>
+                        <option value="Key Accounts">Key Accounts</option>
+                        <option value="Trade Marketing">Trade Marketing</option>
+                        <option value="Logistics & Supply">Logistics & Supply</option>
+                      </>
+                    )}
                   </select>
                 </div>
 

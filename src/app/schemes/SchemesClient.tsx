@@ -43,6 +43,7 @@ import {
   exportRecordsToCsv,
 } from "@/lib/bulkImportClient";
 import Link from "next/link";
+import RefreshButton from "@/components/RefreshButton";
 
 interface SchemesClientProps {
   initialSchemes: any[];
@@ -409,6 +410,8 @@ export default function SchemesClient({
             <Upload className="w-3.5 h-3.5 text-emerald-600" />
             Import CSV
           </button>
+
+          <RefreshButton label="Refresh" />
 
           <button
             onClick={handleExportCsv}

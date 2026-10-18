@@ -19,6 +19,7 @@ import {
   ShieldCheck,
   Target,
 } from "lucide-react";
+import RefreshButton from "@/components/RefreshButton";
 
 interface AnalyticsClientProps {
   initialData: {
@@ -92,6 +93,7 @@ export default function AnalyticsClient({ initialData }: AnalyticsClientProps) {
         </div>
 
         <div className="flex items-center gap-2">
+          <RefreshButton label="Refresh BI" />
           <span className="text-xs font-bold px-3 py-1 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 flex items-center gap-1.5">
             <ShieldCheck className="h-3.5 w-3.5" />
             Live BI Engine

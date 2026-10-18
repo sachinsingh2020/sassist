@@ -10,6 +10,8 @@ import {
   Calendar,
   AlertTriangle,
 } from "lucide-react";
+import ExportButton from "@/components/ExportButton";
+import RefreshButton from "@/components/RefreshButton";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +32,19 @@ export default async function VisitsAuditPage() {
         </div>
 
         <div className="flex items-center gap-2">
+          <RefreshButton label="Refresh" />
+          <ExportButton
+            data={visits.map((v) => ({
+              Rep: v.rep?.name,
+              Store: v.retailer?.storeName,
+              CheckIn: new Date(v.checkIn).toLocaleString(),
+              CheckOut: v.checkOut ? new Date(v.checkOut).toLocaleString() : "In-Progress",
+              Status: v.status,
+              NoOrderReason: v.noOrderReason || "N/A",
+            }))}
+            filename="visits_audit.csv"
+            label="Export Visits"
+          />
           <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
             {visits.length} Total Visits Recorded
           </span>

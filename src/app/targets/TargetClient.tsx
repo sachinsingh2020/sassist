@@ -38,6 +38,7 @@ import {
 import DynamicFormRenderer, { FieldDefinitionDTO } from "@/components/custom-fields/DynamicFormRenderer";
 import { exportRecordsToCsv } from "@/lib/bulkImportClient";
 import Link from "next/link";
+import RefreshButton from "@/components/RefreshButton";
 
 interface TargetClientProps {
   initialTargets: any[];
@@ -319,6 +320,8 @@ export default function TargetClient({
             <Sliders className="w-3.5 h-3.5 text-rose-500" />
             Custom Fields
           </Link>
+
+          <RefreshButton label="Refresh" />
 
           <button
             onClick={handleRefreshAchievements}

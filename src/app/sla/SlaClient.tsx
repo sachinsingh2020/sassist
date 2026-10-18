@@ -34,6 +34,8 @@ import {
 } from "lucide-react";
 import DynamicFormRenderer, { FieldDefinitionDTO } from "@/components/custom-fields/DynamicFormRenderer";
 import Link from "next/link";
+import ExportButton from "@/components/ExportButton";
+import RefreshButton from "@/components/RefreshButton";
 
 interface SlaClientProps {
   initialPolicies: any[];
@@ -291,6 +293,22 @@ export default function SlaClient({
             <Sliders className="w-3.5 h-3.5 text-rose-500" />
             Custom Fields
           </Link>
+
+          <RefreshButton label="Refresh" />
+          <ExportButton
+            data={policies.map((p) => ({
+              Name: p.name,
+              Description: p.description,
+              Entity: p.entityType,
+              Priority: p.priority,
+              ResponseTarget: `${p.responseTimeMinutes}m`,
+              ResolutionTarget: `${p.resolutionTimeMinutes}m`,
+              BusinessHoursOnly: p.businessHoursOnly ? "Yes" : "No",
+              Status: p.isActive ? "Active" : "Inactive",
+            }))}
+            filename="sla_policies.csv"
+            label="Export SLA"
+          />
 
           <button
             onClick={handleRunEscalationCheck}

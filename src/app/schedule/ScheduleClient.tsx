@@ -28,6 +28,8 @@ import {
   cancelSchedule,
   executePendingScheduledChanges,
 } from "@/actions/schedule";
+import ExportButton from "@/components/ExportButton";
+import RefreshButton from "@/components/RefreshButton";
 
 interface ScheduleClientProps {
   initialChanges: any[];
@@ -244,7 +246,19 @@ export default function ScheduleClient({
             Configure future-dated price adjustments, target revisions, promotional launches, and automated system transitions.
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <RefreshButton label="Refresh" />
+          <ExportButton
+            data={changes.map((c) => ({
+              Title: c.title,
+              EntityType: c.entityType,
+              ActionType: c.actionType,
+              ScheduledFor: c.scheduledFor,
+              Status: c.status,
+            }))}
+            filename="scheduled_changes.csv"
+            label="Export Jobs"
+          />
           <button
             onClick={handleRunPendingNow}
             disabled={isExecuting}

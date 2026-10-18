@@ -40,6 +40,8 @@ import {
 import DynamicFormRenderer, {
   FieldDefinitionDTO,
 } from "@/components/custom-fields/DynamicFormRenderer";
+import ExportButton from "@/components/ExportButton";
+import RefreshButton from "@/components/RefreshButton";
 import {
   DynamicTableHeaders,
   DynamicTableRowCells,
@@ -318,13 +320,18 @@ export default function ClientMasterView({
           </p>
         </div>
 
-        <button
-          onClick={handleOpenCreate}
-          className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-md shadow-rose-600/20 transition"
-        >
-          <Plus className="w-4 h-4" />
-          Add Client / Lead
-        </button>
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <RefreshButton label="Refresh" />
+          <ExportButton data={clients} filename="client_master.csv" label="Export Clients" />
+
+          <button
+            onClick={handleOpenCreate}
+            className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-md shadow-rose-600/20 transition"
+          >
+            <Plus className="w-4 h-4" />
+            Add Client / Lead
+          </button>
+        </div>
       </div>
 
       {/* KPI Stats Bar */}

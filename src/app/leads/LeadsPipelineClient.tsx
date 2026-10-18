@@ -23,6 +23,8 @@ import {
   ChevronLeft,
   XCircle,
 } from "lucide-react";
+import ExportButton from "@/components/ExportButton";
+import RefreshButton from "@/components/RefreshButton";
 
 interface LeadsPipelineClientProps {
   initialData: {
@@ -165,13 +167,29 @@ export default function LeadsPipelineClient({ initialData }: LeadsPipelineClient
           </p>
         </div>
 
-        <button
-          onClick={() => setIsModalOpen(true)}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg text-xs font-semibold shadow-sm transition shrink-0"
-        >
-          <Plus className="h-4 w-4" />
-          Add Prospect
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <RefreshButton label="Refresh" />
+          <ExportButton
+            data={leads.map((l) => ({
+              BusinessName: l.businessName,
+              ContactPerson: l.contactPerson,
+              Phone: l.phone,
+              Email: l.email,
+              Stage: l.stage,
+              Type: l.leadType,
+              EstimatedValue: l.estimatedValue,
+            }))}
+            filename="channel_leads.csv"
+            label="Export Leads"
+          />
+          <button
+            onClick={() => setIsModalOpen(true)}
+            className="inline-flex items-center gap-2 px-4 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg text-xs font-semibold shadow-sm transition shrink-0"
+          >
+            <Plus className="h-4 w-4" />
+            Add Prospect
+          </button>
+        </div>
       </div>
 
       {message && (

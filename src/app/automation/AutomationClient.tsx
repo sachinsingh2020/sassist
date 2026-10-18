@@ -35,6 +35,8 @@ import {
 } from "lucide-react";
 import DynamicFormRenderer, { FieldDefinitionDTO } from "@/components/custom-fields/DynamicFormRenderer";
 import Link from "next/link";
+import ExportButton from "@/components/ExportButton";
+import RefreshButton from "@/components/RefreshButton";
 
 interface AutomationClientProps {
   initialRules: any[];
@@ -316,6 +318,21 @@ export default function AutomationClient({
             <Sliders className="w-3.5 h-3.5 text-rose-500" />
             Custom Fields
           </Link>
+
+          <RefreshButton label="Refresh" />
+          <ExportButton
+            data={rules.map((r) => ({
+              Name: r.name,
+              Description: r.description,
+              Module: r.triggerModule,
+              Event: r.triggerEvent,
+              ActionType: r.actionType,
+              Timing: r.executionTiming,
+              Status: r.isActive ? "Active" : "Inactive",
+            }))}
+            filename="automation_rules.csv"
+            label="Export Rules"
+          />
 
           <button
             onClick={() => {

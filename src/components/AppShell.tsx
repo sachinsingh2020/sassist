@@ -9,7 +9,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
-    <div className="flex h-screen overflow-hidden bg-slate-100">
+    <div className="flex h-screen overflow-hidden bg-slate-50 dark:bg-slate-950">
       {/* Desktop Sidebar (hidden on small screens) */}
       <div className="hidden md:flex md:shrink-0">
         <Sidebar onClose={() => {}} />
@@ -34,7 +34,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <Header onOpenMobileMenu={() => setMobileMenuOpen(true)} />
-        <main className="flex-1 overflow-y-auto bg-slate-50 p-3 sm:p-6 pb-20 md:pb-6">
+        <main className="flex-1 overflow-y-auto bg-slate-50 dark:bg-slate-950 p-3 sm:p-6 pb-20 md:pb-6 transition-colors">
           <div className="max-w-7xl mx-auto space-y-4 sm:space-y-6">{children}</div>
         </main>
         {/* Mobile Thumb-Friendly Bottom Navigation */}

@@ -424,3 +424,100 @@ export async function revokeDelegatedAccess(delegationId: string) {
   revalidatePath("/employees");
   return { success: true };
 }
+
+/**
+ * Direct 1-Click Status Switcher: Active <-> Inactive, Vacant <-> Active, On Leave
+ */
+export async function toggleEmployeeStatus(
+  employeeId: string,
+  newStatus: "ACTIVE" | "INACTIVE" | "VACANT" | "ON_LEAVE",
+  reason?: string
+) {
+  const existing = await prisma.employee.findUnique({
+    where: { id: employeeId },
+    include: { directReports: true },
+  });
+
+  if (!existing) throw new Error("Employee not found.");
+
+  const updateData: any = { status: newStatus };
+  if (newStatus === "VACANT") {
+    updateData.vacantPositionTitle = existing.designation;
+    updateData.vacatedAt = new Date();
+  } else if (existing.status === "VACANT" && newStatus === "ACTIVE") {
+    updateData.vacatedAt = null;
+  }
+
+  const updated = await prisma.employee.update({
+    where: { id: employeeId },
+    data: updateData,
+  });
+
+  await recordAuditLog({
+    entityType: "EMPLOYEE",
+    entityId: employeeId,
+    action: "STATUS_CHANGE",
+    oldValues: { status: existing.status },
+    newValues: { status: newStatus },
+    reason: reason || `Status manually changed from ${existing.status} to ${newStatus}`,
+  });
+
+  revalidatePath("/employees");
+  return { success: true, employee: updated };
+}
+
+/**
+ * Returns current logged-in employee profile (defaults to Rajesh Sharma / Super Admin)
+ */
+export async function getCurrentUserProfile() {
+  let employee = await prisma.employee.findFirst({
+    where: {
+      OR: [
+        { email: { contains: "rajesh", mode: "insensitive" } },
+        { designation: { contains: "Admin", mode: "insensitive" } },
+        { status: "ACTIVE" },
+      ],
+    },
+    include: {
+      manager: true,
+      directReports: true,
+    },
+    orderBy: { createdAt: "asc" },
+  });
+
+  // If no employee exists in DB, auto-seed default profile
+  if (!employee) {
+    employee = await prisma.employee.create({
+      data: {
+        empCode: "EMP-1001",
+        name: "Rajesh Sharma",
+        email: "rajesh.sharma@sassist.crm",
+        phone: "+91 98200 11223",
+        designation: "Zonal Head & Director",
+        department: "Field Sales",
+        status: "ACTIVE",
+        territoryName: "North & West Zone",
+        effectiveStartDate: new Date(),
+        permissions: { isSuperAdmin: true, canView: true, canCreate: true, canEdit: true, canDelete: true },
+      },
+      include: {
+        manager: true,
+        directReports: true,
+      },
+    });
+  }
+
+  // Fetch pending approval request for this employee if any
+  const pendingRequest = await prisma.approvalRequest.findFirst({
+    where: {
+      entityId: employee.id,
+      status: "PENDING",
+    },
+    include: {
+      items: true,
+    },
+    orderBy: { createdAt: "desc" },
+  });
+
+  return { employee, pendingRequest };
+}
