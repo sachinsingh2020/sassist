@@ -15,9 +15,154 @@ import {
 
 
 /**
+ * Seed & Ensure standard dummy users exist for every role
+ */
+export async function ensureAllRoleDummyUsers() {
+  const defaultPasswordHash = await bcrypt.hash("password123", 10);
+
+  const sampleUsers = [
+    {
+      role: Role.SUPER_ADMIN,
+      email: "admin@sassist.com",
+      empCode: "EMP-ADMIN",
+      name: "Rajesh Sharma (Admin)",
+      phone: "+91 9811100001",
+      designation: "Managing Director & Super Admin",
+      department: "Executive Management",
+    },
+    {
+      role: Role.AREA_SALES_MANAGER,
+      email: "manager@sassist.com",
+      empCode: "EMP-MGR",
+      name: "Vikram Malhotra (Area Sales Manager)",
+      phone: "+91 9811100002",
+      designation: "Area Sales Manager",
+      department: "Field Sales",
+    },
+    {
+      role: Role.SALES_REP,
+      email: "rep@sassist.com",
+      empCode: "EMP-REP",
+      name: "Amit Verma (Field Rep)",
+      phone: "+91 9811100003",
+      designation: "Field Sales Officer",
+      department: "Field Sales",
+    },
+    {
+      role: Role.DISTRIBUTOR,
+      email: "distributor@sassist.com",
+      empCode: "EMP-DIST",
+      name: "Suresh Gupta (Metro Dist.)",
+      phone: "+91 9811100004",
+      designation: "Authorized Stockist / Distributor",
+      department: "Channel Partners",
+    },
+    {
+      role: Role.RETAILER,
+      email: "retailer@sassist.com",
+      empCode: "EMP-RET",
+      name: "Anand Kumar (Apex Retailer)",
+      phone: "+91 9811100005",
+      designation: "Tier-1 Supermarket Partner",
+      department: "Retail Network",
+    },
+    {
+      role: Role.PROMOTER,
+      email: "promoter@sassist.com",
+      empCode: "EMP-PROM",
+      name: "Pooja Singh (Brand Promoter)",
+      phone: "+91 9811100006",
+      designation: "Modern Trade In-Store Promoter",
+      department: "Trade Marketing",
+    },
+  ];
+
+  for (const item of sampleUsers) {
+    let user = await prisma.user.findUnique({
+      where: { email: item.email },
+      include: { employee: true },
+    });
+
+    if (!user) {
+      user = await prisma.user.create({
+        data: {
+          email: item.email,
+          passwordHash: defaultPasswordHash,
+          name: item.name,
+          phone: item.phone,
+          role: item.role,
+          isActive: true,
+        },
+        include: { employee: true },
+      });
+    }
+
+    if (!user.employee) {
+      const existingEmp = await prisma.employee.findUnique({
+        where: { email: item.email },
+      });
+
+      if (existingEmp) {
+        await prisma.employee.update({
+          where: { id: existingEmp.id },
+          data: { userId: user.id },
+        });
+      } else {
+        await prisma.employee.create({
+          data: {
+            empCode: item.empCode,
+            name: item.name,
+            email: item.email,
+            phone: item.phone,
+            designation: item.designation,
+            department: item.department,
+            status: "ACTIVE",
+            userId: user.id,
+          },
+        });
+      }
+    }
+  }
+}
+
+/**
+ * Returns list of sample role users for 1-click dummy login
+ */
+export async function getDummyRoleUsers() {
+  await ensureAllRoleDummyUsers();
+
+  const sampleEmails = [
+    "admin@sassist.com",
+    "manager@sassist.com",
+    "rep@sassist.com",
+    "distributor@sassist.com",
+    "retailer@sassist.com",
+    "promoter@sassist.com",
+  ];
+
+  const users = await prisma.user.findMany({
+    where: { email: { in: sampleEmails } },
+    include: { employee: true },
+    orderBy: { role: "asc" },
+  });
+
+  return users.map((u) => ({
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    empCode: u.employee?.empCode || "EMP-N/A",
+    role: u.role,
+    designation: u.employee?.designation || u.role,
+    passwordSample: "password123",
+  }));
+}
+
+/**
  * Automatically creates and links a User login credential for any Employee without a linked User
  */
 export async function syncAllEmployeeUserCredentials() {
+  await ensureAllRoleDummyUsers();
+
   const employeesWithoutUser = await prisma.employee.findMany({
     where: { userId: null },
   });
@@ -27,7 +172,6 @@ export async function syncAllEmployeeUserCredentials() {
   const defaultPasswordHash = await bcrypt.hash("password123", 10);
 
   for (const emp of employeesWithoutUser) {
-    // Check if user with this email already exists
     let user = await prisma.user.findUnique({
       where: { email: emp.email },
     });
@@ -62,50 +206,30 @@ export async function syncAllEmployeeUserCredentials() {
 
 /**
  * Returns currently authenticated user with parsed permissions and linked employee
+ * If not logged in, returns null user (triggers redirect to /login)
  */
 export async function getAuthenticatedUser() {
-  await syncAllEmployeeUserCredentials();
-
   const cookieStore = await cookies();
   const userIdCookie = cookieStore.get("sassist_user_id")?.value;
 
-  let user = null;
-
-  if (userIdCookie) {
-    user = await prisma.user.findUnique({
-      where: { id: userIdCookie },
-      include: { employee: true },
-    });
-  }
-
-  // Fallback to Super Admin user if cookie not set or user not found
-  if (!user) {
-    user = await prisma.user.findFirst({
-      where: { role: Role.SUPER_ADMIN },
-      include: { employee: true },
-      orderBy: { createdAt: "asc" },
-    });
-  }
-
-  // If still no user, find any user
-  if (!user) {
-    user = await prisma.user.findFirst({
-      include: { employee: true },
-    });
-  }
-
-  if (!user) {
-    // Fallback stub
+  if (!userIdCookie) {
     return {
-      user: {
-        id: "default-admin",
-        email: "admin@sassist.com",
-        name: "Rajesh Sharma (Admin)",
-        role: "SUPER_ADMIN" as Role,
-        isActive: true,
-      },
+      user: null,
       employee: null,
-      permissions: getDefaultPermissions("SUPER_ADMIN"),
+      permissions: null,
+    };
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { id: userIdCookie },
+    include: { employee: true },
+  });
+
+  if (!user || !user.isActive) {
+    return {
+      user: null,
+      employee: null,
+      permissions: null,
     };
   }
 
@@ -454,3 +578,79 @@ export async function adminUpdateUserPermissions(
     return { success: false, error: parseDatabaseError(err, "Failed to update user permissions.") };
   }
 }
+
+/**
+ * Admin: Create a new user with a specific role, credentials, and optional linked employee
+ */
+export async function adminCreateUser(payload: {
+  name: string;
+  email: string;
+  phone?: string;
+  role: Role;
+  passwordPlain: string;
+  empCode?: string;
+  designation?: string;
+  department?: string;
+}) {
+  try {
+    if (!payload.name || !payload.email || !payload.passwordPlain) {
+      return { success: false, error: "Validation Error: Name, Email, and Password are required." };
+    }
+
+    const cleanEmail = payload.email.trim().toLowerCase();
+    const existing = await prisma.user.findUnique({
+      where: { email: cleanEmail },
+    });
+    if (existing) {
+      return { success: false, error: `Account Error: An account with email '${cleanEmail}' already exists.` };
+    }
+
+    const passwordHash = await bcrypt.hash(payload.passwordPlain, 10);
+    const user = await prisma.user.create({
+      data: {
+        name: payload.name.trim(),
+        email: cleanEmail,
+        phone: payload.phone?.trim() || null,
+        role: payload.role,
+        passwordHash,
+        isActive: true,
+      },
+    });
+
+    const empCode = payload.empCode?.trim() || `EMP-${Math.floor(1000 + Math.random() * 9000)}`;
+    const designation =
+      payload.designation?.trim() ||
+      (payload.role === Role.SUPER_ADMIN
+        ? "System Administrator"
+        : payload.role === Role.AREA_SALES_MANAGER
+        ? "Area Sales Manager"
+        : payload.role === Role.DISTRIBUTOR
+        ? "Authorized Distributor"
+        : payload.role === Role.RETAILER
+        ? "Retail Outlet Partner"
+        : payload.role === Role.PROMOTER
+        ? "Modern Trade Promoter"
+        : "Field Sales Officer");
+
+    const department = payload.department?.trim() || "Field Operations";
+
+    await prisma.employee.create({
+      data: {
+        empCode,
+        name: payload.name.trim(),
+        email: cleanEmail,
+        phone: payload.phone?.trim() || "+91 9800000000",
+        designation,
+        department,
+        status: "ACTIVE",
+        userId: user.id,
+      },
+    });
+
+    revalidatePath("/admin/users");
+    return { success: true, user };
+  } catch (err: any) {
+    return { success: false, error: parseDatabaseError(err, "Failed to create user account.") };
+  }
+}
+

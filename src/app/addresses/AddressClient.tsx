@@ -54,6 +54,13 @@ import {
   ADDRESS_FIELD_SPECS,
   DryRunValidationResult,
 } from "@/lib/bulkImportClient";
+import MasterDataControls, {
+  SortableTh,
+  filterAndSortDataset,
+  MasterViewType,
+  SortConfig,
+  FilterGroupConfig,
+} from "@/components/MasterDataControls";
 
 interface AddressClientProps {
   initialAddresses: any[];
@@ -74,9 +81,10 @@ export default function AddressClient({
   const [addresses, setAddresses] = useState(initialAddresses);
   const [stats, setStats] = useState(initialStats);
   const [searchTerm, setSearchTerm] = useState("");
-  const [stateFilter, setStateFilter] = useState("ALL");
-  const [cityFilter, setCityFilter] = useState("ALL");
-  const [statusFilter, setStatusFilter] = useState("ALL");
+  // Master Views (ACTIVE is ALWAYS default on page open)
+  const [activeView, setActiveView] = useState<MasterViewType>("ACTIVE");
+  const [currentSort, setCurrentSort] = useState<SortConfig>({ field: "addressLine1", direction: "asc" });
+  const [activeFilters, setActiveFilters] = useState<Record<string, any>>({});
 
   // Modal States
   const [formModalOpen, setFormModalOpen] = useState(false);
@@ -128,26 +136,108 @@ export default function AddressClient({
     [formState.state, formState.city]
   );
 
-  // Filtered Addresses for Table
-  const filteredAddresses = useMemo(() => {
-    return addresses.filter((addr) => {
-      const matchSearch =
-        searchTerm === "" ||
-        addr.addressLine1.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (addr.addressLine2 && addr.addressLine2.toLowerCase().includes(searchTerm.toLowerCase())) ||
-        addr.city.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        addr.state.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        addr.pincode.includes(searchTerm) ||
-        (addr.territory && addr.territory.toLowerCase().includes(searchTerm.toLowerCase())) ||
-        (addr.route && addr.route.toLowerCase().includes(searchTerm.toLowerCase()));
+  // Dynamic Filter Groups for Address Master
+  const addressFilterGroups: FilterGroupConfig[] = useMemo(() => {
+    const states = Array.from(new Set(addresses.map((a) => a.state).filter(Boolean))).sort();
+    const cities = Array.from(new Set(addresses.map((a) => a.city).filter(Boolean))).sort();
+    const territories = Array.from(new Set(addresses.map((a) => a.territory).filter(Boolean))).sort();
 
-      const matchState = stateFilter === "ALL" || addr.state === stateFilter;
-      const matchCity = cityFilter === "ALL" || addr.city === cityFilter;
-      const matchStatus = statusFilter === "ALL" || addr.status === statusFilter;
+    return [
+      {
+        key: "state",
+        label: "State",
+        type: "multi-select",
+        options: states.map((s) => ({ label: s as string, value: s as string })),
+      },
+      {
+        key: "city",
+        label: "City",
+        type: "multi-select",
+        options: cities.map((c) => ({ label: c as string, value: c as string })),
+      },
+      {
+        key: "territory",
+        label: "Territory / Zone",
+        type: "multi-select",
+        options: territories.map((t) => ({ label: t as string, value: t as string })),
+      },
+      {
+        key: "townLocality",
+        label: "Town / Locality",
+        type: "text",
+      },
+      {
+        key: "pincode",
+        label: "Pincode",
+        type: "text",
+      },
+      {
+        key: "status",
+        label: "Status",
+        type: "select",
+        options: [
+          { label: "Active", value: "ACTIVE" },
+          { label: "Inactive", value: "INACTIVE" },
+        ],
+      },
+      {
+        key: "createdAt",
+        label: "Created Date",
+        type: "date-range",
+      },
+      {
+        key: "updatedAt",
+        label: "Modified Date",
+        type: "date-range",
+      },
+    ];
+  }, [addresses]);
 
-      return matchSearch && matchState && matchCity && matchStatus;
+  // Master Sorting Options for Address Master
+  const addressSortOptions = [
+    { field: "addressLine1", label: "Address Line" },
+    { field: "city", label: "City" },
+    { field: "state", label: "State" },
+    { field: "territory", label: "Territory" },
+    { field: "pincode", label: "Pincode" },
+    { field: "status", label: "Status" },
+    { field: "createdAt", label: "Created Date" },
+    { field: "updatedAt", label: "Modified Date" },
+  ];
+
+  // Filtering & Sorting across complete dataset
+  const { filteredRecords: filteredAddresses, counts: viewCounts } = useMemo(() => {
+    return filterAndSortDataset({
+      records: addresses,
+      activeView,
+      searchQuery: searchTerm,
+      searchFields: [
+        "addressLine1",
+        "addressLine2",
+        "city",
+        "state",
+        "pincode",
+        "territory",
+        "route",
+        "townLocality",
+      ],
+      activeFilters,
+      currentSort,
     });
-  }, [addresses, searchTerm, stateFilter, cityFilter, statusFilter]);
+  }, [addresses, activeView, searchTerm, activeFilters, currentSort]);
+
+  const handleRemoveFilterChip = (groupKey: string, valToRemove?: string) => {
+    setActiveFilters((prev) => {
+      const next = { ...prev };
+      if (valToRemove && Array.isArray(next[groupKey])) {
+        next[groupKey] = next[groupKey].filter((v: string) => v !== valToRemove);
+        if (next[groupKey].length === 0) delete next[groupKey];
+      } else {
+        delete next[groupKey];
+      }
+      return next;
+    });
+  };
 
   // Open Create Modal
   const handleOpenCreate = () => {
@@ -507,77 +597,25 @@ export default function AddressClient({
         </div>
       </div>
 
-      {/* Filter and Search Bar */}
-      <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 shadow-xs flex flex-col md:flex-row items-stretch md:items-center gap-3">
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search by address line, city, pincode, territory, or route..."
-            className="w-full pl-9 pr-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-rose-500"
-          />
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {/* State Filter */}
-          <select
-            value={stateFilter}
-            onChange={(e) => {
-              setStateFilter(e.target.value);
-              setCityFilter("ALL");
-            }}
-            className="text-xs py-2 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 focus:outline-none"
-          >
-            <option value="ALL">All States</option>
-            {statesList.map((s) => (
-              <option key={s.code} value={s.name}>
-                {s.name}
-              </option>
-            ))}
-          </select>
-
-          {/* City Filter */}
-          <select
-            value={cityFilter}
-            onChange={(e) => setCityFilter(e.target.value)}
-            className="text-xs py-2 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 focus:outline-none"
-          >
-            <option value="ALL">All Cities</option>
-            {getCities(stateFilter !== "ALL" ? stateFilter : "Maharashtra").map((c) => (
-              <option key={c.name} value={c.name}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-
-          {/* Status Filter */}
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="text-xs py-2 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 focus:outline-none"
-          >
-            <option value="ALL">All Status</option>
-            <option value="ACTIVE">Active</option>
-            <option value="INACTIVE">Inactive</option>
-          </select>
-
-          {(searchTerm || stateFilter !== "ALL" || cityFilter !== "ALL" || statusFilter !== "ALL") && (
-            <button
-              onClick={() => {
-                setSearchTerm("");
-                setStateFilter("ALL");
-                setCityFilter("ALL");
-                setStatusFilter("ALL");
-              }}
-              className="text-xs px-2.5 py-2 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
-            >
-              Reset
-            </button>
-          )}
-        </div>
-      </div>
+      {/* Master Data Controls: 3 Views, Dynamic Filter Panel, Sorting Controls, Filter Chips */}
+      <MasterDataControls
+        activeView={activeView}
+        onViewChange={setActiveView}
+        viewCounts={viewCounts}
+        searchQuery={searchTerm}
+        onSearchChange={setSearchTerm}
+        searchPlaceholder="Search address line, city, pincode, territory, or route..."
+        filterGroups={addressFilterGroups}
+        activeFilters={activeFilters}
+        onFilterChange={(k: string, v: any) => setActiveFilters((prev) => ({ ...prev, [k]: v }))}
+        onClearAllFilters={() => setActiveFilters({})}
+        onRemoveFilterChip={handleRemoveFilterChip}
+        sortOptions={addressSortOptions}
+        currentSort={currentSort}
+        onSortChange={setCurrentSort}
+        totalMatchingCount={filteredAddresses.length}
+        totalRecordsCount={addresses.length}
+      />
 
       {/* Main Address Table */}
       <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 shadow-xs overflow-hidden">
@@ -585,14 +623,29 @@ export default function AddressClient({
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-                <th className="px-4 py-3">Address & Locality</th>
-                <th className="px-4 py-3">City / District</th>
-                <th className="px-4 py-3">State & PIN</th>
-                <th className="px-4 py-3">Territory & Zone</th>
-                <th className="px-4 py-3">Route / Beat</th>
+                <SortableTh field="addressLine1" currentSort={currentSort} onSort={setCurrentSort}>
+                  Address & Locality
+                </SortableTh>
+                <SortableTh field="city" currentSort={currentSort} onSort={setCurrentSort}>
+                  City / District
+                </SortableTh>
+                <SortableTh field="state" currentSort={currentSort} onSort={setCurrentSort}>
+                  State & PIN
+                </SortableTh>
+                <SortableTh field="territory" currentSort={currentSort} onSort={setCurrentSort}>
+                  Territory & Zone
+                </SortableTh>
+                <SortableTh field="route" currentSort={currentSort} onSort={setCurrentSort}>
+                  Route / Beat
+                </SortableTh>
                 <th className="px-4 py-3">GPS Coordinates</th>
                 <DynamicTableHeaders fields={fieldDefinitions} />
-                <th className="px-4 py-3">Status</th>
+                <SortableTh field="status" currentSort={currentSort} onSort={setCurrentSort}>
+                  Status
+                </SortableTh>
+                <SortableTh field="createdAt" currentSort={currentSort} onSort={setCurrentSort}>
+                  Created At
+                </SortableTh>
                 <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>

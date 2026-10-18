@@ -34,6 +34,8 @@ import {
   ShoppingCart,
   Users,
   Eye,
+  LayoutGrid,
+  Table,
 } from "lucide-react";
 import DynamicFormRenderer, { FieldDefinitionDTO } from "@/components/custom-fields/DynamicFormRenderer";
 import {
@@ -44,6 +46,13 @@ import {
 } from "@/lib/bulkImportClient";
 import Link from "next/link";
 import RefreshButton from "@/components/RefreshButton";
+import MasterDataControls, {
+  SortableTh,
+  filterAndSortDataset,
+  MasterViewType,
+  SortConfig,
+  FilterGroupConfig,
+} from "@/components/MasterDataControls";
 
 interface SchemesClientProps {
   initialSchemes: any[];
@@ -58,9 +67,12 @@ export default function SchemesClient({
 }: SchemesClientProps) {
   const [schemes, setSchemes] = useState(initialSchemes);
   const [searchTerm, setSearchTerm] = useState("");
-  const [selectedType, setSelectedType] = useState("ALL");
-  const [selectedApproval, setSelectedApproval] = useState("ALL");
-  const [selectedStatus, setSelectedStatus] = useState("ALL");
+
+  // Master Views (ACTIVE is ALWAYS default on page open)
+  const [activeView, setActiveView] = useState<MasterViewType>("ACTIVE");
+  const [currentSort, setCurrentSort] = useState<SortConfig>({ field: "title", direction: "asc" });
+  const [activeFilters, setActiveFilters] = useState<Record<string, any>>({});
+  const [viewMode, setViewMode] = useState<"cards" | "table">("cards");
 
   // Modals & Drawers
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -104,21 +116,93 @@ export default function SchemesClient({
   const [importStep, setImportStep] = useState<"UPLOAD" | "PREVIEW">("UPLOAD");
   const [importValidation, setImportValidation] = useState<any>(null);
 
-  // Filtered Schemes
-  const filteredSchemes = useMemo(() => {
-    return schemes.filter((s) => {
-      const matchesSearch =
-        s.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        s.code.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (s.description && s.description.toLowerCase().includes(searchTerm.toLowerCase()));
+  // Dynamic Filter Configuration for Scheme Master
+  const schemeFilterGroups: FilterGroupConfig[] = useMemo(() => [
+    {
+      key: "type",
+      label: "Scheme Type / Category",
+      type: "multi-select",
+      options: [
+        { label: "Percentage Discount (%)", value: "PERCENTAGE_DISCOUNT" },
+        { label: "Flat Discount (₹)", value: "FLAT_DISCOUNT" },
+        { label: "Buy-One-Get-One (BOGO)", value: "BOGO" },
+        { label: "Tiered Volume Slabs", value: "TIERED_SLAB" },
+      ],
+    },
+    {
+      key: "approvalStatus",
+      label: "Approval Status",
+      type: "multi-select",
+      options: [
+        { label: "Approved", value: "APPROVED" },
+        { label: "Pending Approval", value: "PENDING_APPROVAL" },
+        { label: "Draft", value: "DRAFT" },
+        { label: "Rejected", value: "REJECTED" },
+      ],
+    },
+    {
+      key: "status",
+      label: "Promotion Status",
+      type: "select",
+      options: [
+        { label: "Active", value: "ACTIVE" },
+        { label: "Inactive", value: "INACTIVE" },
+        { label: "Expired", value: "EXPIRED" },
+      ],
+    },
+    {
+      key: "startDate",
+      label: "Effective Start Date",
+      type: "date-range",
+    },
+    {
+      key: "endDate",
+      label: "Expiry / End Date",
+      type: "date-range",
+    },
+    {
+      key: "createdAt",
+      label: "Created Date",
+      type: "date-range",
+    },
+  ], []);
 
-      const matchesType = selectedType === "ALL" || s.type === selectedType;
-      const matchesApproval = selectedApproval === "ALL" || s.approvalStatus === selectedApproval;
-      const matchesStatus = selectedStatus === "ALL" || s.status === selectedStatus;
+  // Master Sorting Configuration
+  const schemeSortOptions = [
+    { field: "title", label: "Scheme Title" },
+    { field: "code", label: "Scheme Code" },
+    { field: "type", label: "Scheme Type" },
+    { field: "approvalStatus", label: "Approval Status" },
+    { field: "status", label: "Status" },
+    { field: "startDate", label: "Effective Date" },
+    { field: "endDate", label: "Expiry Date" },
+    { field: "createdAt", label: "Created Date" },
+  ];
 
-      return matchesSearch && matchesType && matchesApproval && matchesStatus;
+  // Filtering & Sorting across complete dataset
+  const { filteredRecords: filteredSchemes, counts: viewCounts } = useMemo(() => {
+    return filterAndSortDataset({
+      records: schemes,
+      activeView,
+      searchQuery: searchTerm,
+      searchFields: ["title", "code", "description"],
+      activeFilters,
+      currentSort,
     });
-  }, [schemes, searchTerm, selectedType, selectedApproval, selectedStatus]);
+  }, [schemes, activeView, searchTerm, activeFilters, currentSort]);
+
+  const handleRemoveFilterChip = (groupKey: string, valToRemove?: string) => {
+    setActiveFilters((prev) => {
+      const next = { ...prev };
+      if (valToRemove && Array.isArray(next[groupKey])) {
+        next[groupKey] = next[groupKey].filter((v: string) => v !== valToRemove);
+        if (next[groupKey].length === 0) delete next[groupKey];
+      } else {
+        delete next[groupKey];
+      }
+      return next;
+    });
+  };
 
   // KPIs
   const totalActive = schemes.filter((s) => s.status === "ACTIVE" && s.approvalStatus === "APPROVED").length;
@@ -504,174 +588,277 @@ export default function SchemesClient({
         </div>
       </div>
 
-      {/* Multi-Filter Bar */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
-          <div className="relative md:col-span-1">
-            <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search scheme code or title..."
-              className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-rose-500/20 text-slate-800"
-            />
-          </div>
-
-          <div>
-            <select
-              value={selectedType}
-              onChange={(e) => setSelectedType(e.target.value)}
-              className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 focus:outline-none"
+      {/* Master Data Controls: 3 Views, Dynamic Filter Panel, Sorting Controls, Filter Chips */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200">
+            <button
+              type="button"
+              onClick={() => setViewMode("cards")}
+              className={`flex items-center gap-1.5 px-3 py-1 rounded text-xs font-medium transition ${
+                viewMode === "cards"
+                  ? "bg-white text-slate-800 shadow-xs"
+                  : "text-slate-500 hover:text-slate-700"
+              }`}
             >
-              <option value="ALL">All Scheme Types</option>
-              <option value="PERCENTAGE_DISCOUNT">Percentage Discount (%)</option>
-              <option value="FLAT_DISCOUNT">Flat Discount (₹)</option>
-              <option value="BOGO">Buy-One-Get-One (BOGO)</option>
-              <option value="TIERED_SLAB">Tiered Volume Slabs</option>
-            </select>
-          </div>
-
-          <div>
-            <select
-              value={selectedApproval}
-              onChange={(e) => setSelectedApproval(e.target.value)}
-              className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 focus:outline-none"
+              <LayoutGrid className="w-3.5 h-3.5" />
+              Cards
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("table")}
+              className={`flex items-center gap-1.5 px-3 py-1 rounded text-xs font-medium transition ${
+                viewMode === "table"
+                  ? "bg-white text-slate-800 shadow-xs"
+                  : "text-slate-500 hover:text-slate-700"
+              }`}
             >
-              <option value="ALL">All Approval Statuses</option>
-              <option value="APPROVED">APPROVED</option>
-              <option value="PENDING_APPROVAL">PENDING APPROVAL</option>
-              <option value="DRAFT">DRAFT</option>
-              <option value="REJECTED">REJECTED</option>
-            </select>
-          </div>
-
-          <div>
-            <select
-              value={selectedStatus}
-              onChange={(e) => setSelectedStatus(e.target.value)}
-              className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 focus:outline-none"
-            >
-              <option value="ALL">All Statuses</option>
-              <option value="ACTIVE">ACTIVE</option>
-              <option value="INACTIVE">INACTIVE</option>
-              <option value="EXPIRED">EXPIRED</option>
-            </select>
+              <Table className="w-3.5 h-3.5" />
+              Data Table
+            </button>
           </div>
         </div>
+
+        <MasterDataControls
+          activeView={activeView}
+          onViewChange={setActiveView}
+          viewCounts={viewCounts}
+          searchQuery={searchTerm}
+          onSearchChange={setSearchTerm}
+          searchPlaceholder="Search scheme code, title, or description..."
+          filterGroups={schemeFilterGroups}
+          activeFilters={activeFilters}
+          onFilterChange={(k: string, v: any) => setActiveFilters((prev) => ({ ...prev, [k]: v }))}
+          onClearAllFilters={() => setActiveFilters({})}
+          onRemoveFilterChip={handleRemoveFilterChip}
+          sortOptions={schemeSortOptions}
+          currentSort={currentSort}
+          onSortChange={setCurrentSort}
+          totalMatchingCount={filteredSchemes.length}
+          totalRecordsCount={schemes.length}
+        />
       </div>
 
-      {/* Schemes Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {filteredSchemes.map((s) => {
-          let clientTypes = ["ALL"];
-          try {
-            if (s.eligibleClientTypesJson) clientTypes = JSON.parse(s.eligibleClientTypesJson);
-          } catch {}
+      {/* Schemes Display: Cards or Table */}
+      {viewMode === "cards" ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {filteredSchemes.map((s) => {
+            let clientTypes = ["ALL"];
+            try {
+              if (s.eligibleClientTypesJson) clientTypes = JSON.parse(s.eligibleClientTypesJson);
+            } catch {}
 
-          return (
-            <div
-              key={s.id}
-              onClick={() => setActiveDetailScheme(s)}
-              className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs hover:shadow-md transition cursor-pointer space-y-4"
-            >
-              <div className="flex items-start justify-between">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-rose-50 text-rose-700 font-bold border border-rose-200/60">
-                      {s.code}
-                    </span>
-                    <span
-                      className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
-                        s.approvalStatus === "APPROVED"
-                          ? "bg-emerald-50 text-emerald-700 border border-emerald-200/60"
-                          : s.approvalStatus === "PENDING_APPROVAL"
-                          ? "bg-amber-50 text-amber-700 border border-amber-200/60"
-                          : "bg-slate-100 text-slate-600"
-                      }`}
+            return (
+              <div
+                key={s.id}
+                onClick={() => setActiveDetailScheme(s)}
+                className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs hover:shadow-md transition cursor-pointer space-y-4"
+              >
+                <div className="flex items-start justify-between">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-rose-50 text-rose-700 font-bold border border-rose-200/60">
+                        {s.code}
+                      </span>
+                      <span
+                        className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                          s.approvalStatus === "APPROVED"
+                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200/60"
+                            : s.approvalStatus === "PENDING_APPROVAL"
+                            ? "bg-amber-50 text-amber-700 border border-amber-200/60"
+                            : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {s.approvalStatus}
+                      </span>
+                    </div>
+                    <h3 className="text-base font-bold text-slate-900 mt-2">{s.title}</h3>
+                    {s.description && (
+                      <p className="text-xs text-slate-500 mt-0.5 line-clamp-1">{s.description}</p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                    <button
+                      onClick={() => handleOpenEdit(s)}
+                      className="p-1 rounded text-slate-400 hover:text-indigo-600 hover:bg-slate-100"
                     >
-                      {s.approvalStatus}
+                      <Edit className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      onClick={() => handleDelete(s.id, s.title)}
+                      className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-slate-100"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Benefit pill */}
+                <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-2">
+                    {s.type === "BOGO" ? (
+                      <Gift className="h-4 w-4 text-rose-500 shrink-0" />
+                    ) : s.type === "TIERED_SLAB" ? (
+                      <Layers className="h-4 w-4 text-purple-500 shrink-0" />
+                    ) : (
+                      <Percent className="h-4 w-4 text-indigo-500 shrink-0" />
+                    )}
+                    <span className="font-semibold text-slate-800">
+                      {s.type === "BOGO"
+                        ? `Buy ${s.minOrderQty} Qty -> Get ${s.freeSkuQty || 1} Free (${s.freeSkuCode})`
+                        : s.type === "FLAT_DISCOUNT"
+                        ? `Min ${s.minOrderQty} Qty -> Flat ₹${s.flatDiscount} Off`
+                        : s.type === "TIERED_SLAB"
+                        ? `Tiered Volume Slabs (up to 20% trade incentive)`
+                        : `Min ${s.minOrderQty} Qty -> ${s.discountPercent}% Flat Trade Discount`}
                     </span>
                   </div>
-                  <h3 className="text-base font-bold text-slate-900 mt-2">{s.title}</h3>
-                  {s.description && (
-                    <p className="text-xs text-slate-500 mt-0.5 line-clamp-1">{s.description}</p>
-                  )}
                 </div>
 
-                <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-                  <button
-                    onClick={() => handleOpenEdit(s)}
-                    className="p-1 rounded text-slate-400 hover:text-indigo-600 hover:bg-slate-100"
-                  >
-                    <Edit className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    onClick={() => handleDelete(s.id, s.title)}
-                    className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-slate-100"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-
-              {/* Benefit pill */}
-              <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2">
-                  {s.type === "BOGO" ? (
-                    <Gift className="h-4 w-4 text-rose-500 shrink-0" />
-                  ) : s.type === "TIERED_SLAB" ? (
-                    <Layers className="h-4 w-4 text-purple-500 shrink-0" />
-                  ) : (
-                    <Percent className="h-4 w-4 text-indigo-500 shrink-0" />
+                {/* Eligibility & Thresholds */}
+                <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                  <span className="inline-flex items-center gap-1 bg-slate-100 px-2 py-0.5 rounded text-slate-600">
+                    <Users className="h-3 w-3" />
+                    {clientTypes.includes("ALL") ? "All Accounts" : clientTypes.join(", ")}
+                  </span>
+                  {s.minOrderValue > 0 && (
+                    <span className="bg-amber-50 text-amber-700 px-2 py-0.5 rounded font-medium">
+                      Min ₹{s.minOrderValue.toLocaleString()} MOV
+                    </span>
                   )}
-                  <span className="font-semibold text-slate-800">
-                    {s.type === "BOGO"
-                      ? `Buy ${s.minOrderQty} Qty -> Get ${s.freeSkuQty || 1} Free (${s.freeSkuCode})`
-                      : s.type === "FLAT_DISCOUNT"
-                      ? `Min ${s.minOrderQty} Qty -> Flat ₹${s.flatDiscount} Off`
-                      : s.type === "TIERED_SLAB"
-                      ? `Tiered Volume Slabs (up to 20% trade incentive)`
-                      : `Min ${s.minOrderQty} Qty -> ${s.discountPercent}% Flat Trade Discount`}
+                  <span className="text-slate-400">
+                    {s._count?.applicationLogs || 0} order(s) applied
+                  </span>
+                </div>
+
+                {/* Dates & Status footer */}
+                <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+                  <span className="flex items-center gap-1">
+                    <Calendar className="h-3 w-3 text-slate-400" />
+                    {new Date(s.startDate).toLocaleDateString()} – {new Date(s.endDate).toLocaleDateString()}
+                  </span>
+                  <span className="font-mono text-emerald-600 font-semibold bg-emerald-50 px-2 py-0.5 rounded">
+                    {s.status}
                   </span>
                 </div>
               </div>
-
-              {/* Eligibility & Thresholds */}
-              <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-                <span className="inline-flex items-center gap-1 bg-slate-100 px-2 py-0.5 rounded text-slate-600">
-                  <Users className="h-3 w-3" />
-                  {clientTypes.includes("ALL") ? "All Accounts" : clientTypes.join(", ")}
-                </span>
-                {s.minOrderValue > 0 && (
-                  <span className="bg-amber-50 text-amber-700 px-2 py-0.5 rounded font-medium">
-                    Min ₹{s.minOrderValue.toLocaleString()} MOV
-                  </span>
-                )}
-                <span className="text-slate-400">
-                  {s._count?.applicationLogs || 0} order(s) applied
-                </span>
-              </div>
-
-              {/* Dates & Status footer */}
-              <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
-                <span className="flex items-center gap-1">
-                  <Calendar className="h-3 w-3 text-slate-400" />
-                  {new Date(s.startDate).toLocaleDateString()} – {new Date(s.endDate).toLocaleDateString()}
-                </span>
-                <span className="font-mono text-emerald-600 font-semibold bg-emerald-50 px-2 py-0.5 rounded">
-                  {s.status}
-                </span>
-              </div>
+            );
+          })}
+          {filteredSchemes.length === 0 && (
+            <div className="col-span-2 py-12 text-center text-slate-400 bg-white rounded-2xl border border-slate-200">
+              No trade schemes found matching your view, search, or filters.
             </div>
-          );
-        })}
-        {filteredSchemes.length === 0 && (
-          <div className="col-span-2 py-12 text-center text-slate-400 bg-white rounded-2xl border border-slate-200">
-            No trade schemes found matching your search.
+          )}
+        </div>
+      ) : (
+        /* Data Table View with Clickable Column Header Sorting */
+        <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs text-slate-600">
+              <thead className="bg-slate-50/80 border-b border-slate-200 uppercase font-semibold text-slate-500">
+                <tr>
+                  <SortableTh field="code" currentSort={currentSort} onSort={setCurrentSort}>
+                    Code
+                  </SortableTh>
+                  <SortableTh field="title" currentSort={currentSort} onSort={setCurrentSort}>
+                    Scheme Title
+                  </SortableTh>
+                  <SortableTh field="type" currentSort={currentSort} onSort={setCurrentSort}>
+                    Category / Type
+                  </SortableTh>
+                  <SortableTh field="status" currentSort={currentSort} onSort={setCurrentSort}>
+                    Status
+                  </SortableTh>
+                  <SortableTh field="approvalStatus" currentSort={currentSort} onSort={setCurrentSort}>
+                    Approval
+                  </SortableTh>
+                  <SortableTh field="startDate" currentSort={currentSort} onSort={setCurrentSort}>
+                    Start Date
+                  </SortableTh>
+                  <SortableTh field="endDate" currentSort={currentSort} onSort={setCurrentSort}>
+                    End Date
+                  </SortableTh>
+                  <SortableTh field="createdAt" currentSort={currentSort} onSort={setCurrentSort}>
+                    Created At
+                  </SortableTh>
+                  <th className="px-4 py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredSchemes.map((s) => (
+                  <tr
+                    key={s.id}
+                    onClick={() => setActiveDetailScheme(s)}
+                    className="hover:bg-slate-50/80 cursor-pointer transition"
+                  >
+                    <td className="px-4 py-3 font-mono font-semibold text-rose-600">
+                      {s.code}
+                    </td>
+                    <td className="px-4 py-3 font-medium text-slate-900">
+                      <div>{s.title}</div>
+                      {s.description && (
+                        <div className="text-[11px] text-slate-400 line-clamp-1">{s.description}</div>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 font-medium text-slate-700">
+                      {s.type}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="font-mono text-[11px] font-semibold bg-slate-100 px-2 py-0.5 rounded text-slate-700">
+                        {s.status}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
+                          s.approvalStatus === "APPROVED"
+                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200/60"
+                            : s.approvalStatus === "PENDING_APPROVAL"
+                            ? "bg-amber-50 text-amber-700 border border-amber-200/60"
+                            : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {s.approvalStatus}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-slate-600 whitespace-nowrap">
+                      {new Date(s.startDate).toLocaleDateString()}
+                    </td>
+                    <td className="px-4 py-3 text-slate-600 whitespace-nowrap">
+                      {new Date(s.endDate).toLocaleDateString()}
+                    </td>
+                    <td className="px-4 py-3 text-slate-400 whitespace-nowrap">
+                      {s.createdAt ? new Date(s.createdAt).toLocaleDateString() : "-"}
+                    </td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        onClick={() => handleOpenEdit(s)}
+                        className="p-1 rounded text-slate-400 hover:text-indigo-600 hover:bg-slate-100 mr-1"
+                      >
+                        <Edit className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        onClick={() => handleDelete(s.id, s.title)}
+                        className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-slate-100"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+                {filteredSchemes.length === 0 && (
+                  <tr>
+                    <td colSpan={9} className="px-4 py-12 text-center text-slate-400">
+                      No trade schemes found matching your view, search, or filters.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* Scheme Detail Slide-Over Drawer */}
       {activeDetailScheme && (

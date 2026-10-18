@@ -20,11 +20,18 @@ import {
   Zap,
   DollarSign,
   ChevronRight,
-  ChevronLeft,
   XCircle,
+  Search,
 } from "lucide-react";
 import ExportButton from "@/components/ExportButton";
 import RefreshButton from "@/components/RefreshButton";
+import MasterDataControls, {
+  SortableTh,
+  filterAndSortDataset,
+  MasterViewType,
+  SortConfig,
+  FilterGroupConfig,
+} from "@/components/MasterDataControls";
 
 interface LeadsPipelineClientProps {
   initialData: {
@@ -58,6 +65,80 @@ export default function LeadsPipelineClient({ initialData }: LeadsPipelineClient
   const [selectedConvertLead, setSelectedConvertLead] = useState<any | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+
+  // Master Views (ACTIVE is ALWAYS default on page open)
+  const [activeView, setActiveView] = useState<MasterViewType>("ACTIVE");
+  const [currentSort, setCurrentSort] = useState<SortConfig>({ field: "businessName", direction: "asc" });
+  const [activeFilters, setActiveFilters] = useState<Record<string, any>>({});
+  const [searchTerm, setSearchTerm] = useState("");
+  const [viewFormat, setViewFormat] = useState<"KANBAN" | "TABLE">("KANBAN");
+
+  const leadFilterGroups: FilterGroupConfig[] = [
+    {
+      key: "stage",
+      label: "Lead Stage / Status",
+      type: "multi-select",
+      options: STAGES.map((s) => ({ label: s.label, value: s.key })),
+    },
+    {
+      key: "leadType",
+      label: "Lead Channel Type",
+      type: "multi-select",
+      options: [
+        { label: "Distributor", value: "DISTRIBUTOR" },
+        { label: "Dealer", value: "DEALER" },
+        { label: "Retailer", value: "RETAILER" },
+      ],
+    },
+    {
+      key: "address",
+      label: "Territory / City / Address",
+      type: "text",
+      placeholder: "e.g. Mumbai, Delhi, Sector",
+    },
+    {
+      key: "createdAt",
+      label: "Created Date",
+      type: "date-range",
+    },
+    {
+      key: "updatedAt",
+      label: "Modified Date",
+      type: "date-range",
+    },
+  ];
+
+  const leadSortOptions = [
+    { field: "businessName", label: "Business Name" },
+    { field: "contactName", label: "Contact Person" },
+    { field: "leadType", label: "Lead Type" },
+    { field: "stage", label: "Stage" },
+    { field: "expectedVal", label: "Expected Value" },
+    { field: "createdAt", label: "Created Date" },
+    { field: "updatedAt", label: "Modified Date" },
+  ];
+
+  const { filteredRecords: filteredLeads, counts: viewCounts } = filterAndSortDataset({
+    records: leads,
+    activeView,
+    searchQuery: searchTerm,
+    searchFields: ["businessName", "contactName", "phone", "email", "address", "leadType"],
+    activeFilters,
+    currentSort,
+  });
+
+  const handleRemoveFilterChip = (groupKey: string, valToRemove?: string) => {
+    setActiveFilters((prev) => {
+      const next = { ...prev };
+      if (valToRemove && Array.isArray(next[groupKey])) {
+        next[groupKey] = next[groupKey].filter((v: string) => v !== valToRemove);
+        if (next[groupKey].length === 0) delete next[groupKey];
+      } else {
+        delete next[groupKey];
+      }
+      return next;
+    });
+  };
 
   // New Lead Form states
   const [businessName, setBusinessName] = useState("");
@@ -238,111 +319,233 @@ export default function LeadsPipelineClient({ initialData }: LeadsPipelineClient
         </div>
       </div>
 
-      {/* Kanban Board Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-3 overflow-x-auto pb-4">
-        {STAGES.map((stage) => {
-          const stageLeads = leads.filter((l) => l.stage === stage.key);
-          const stageValue = stageLeads.reduce((acc, l) => acc + (l.expectedVal || 0), 0);
+      {/* Master Data Controls: 3 Views (Active default), Dynamic Filtering, Sorting */}
+      <div className="space-y-3">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search leads by company, contact person, phone, email, address..."
+              className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-cyan-500 shadow-xs"
+            />
+          </div>
 
-          return (
-            <div
-              key={stage.key}
-              className="bg-slate-100/70 rounded-2xl p-3 border border-slate-200/80 flex flex-col min-w-[220px]"
+          <div className="flex rounded-xl border border-slate-200 dark:border-slate-800 p-0.5 bg-slate-100 dark:bg-slate-900 shrink-0">
+            <button
+              type="button"
+              onClick={() => setViewFormat("KANBAN")}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition ${
+                viewFormat === "KANBAN"
+                  ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs"
+                  : "text-slate-500 hover:text-slate-900"
+              }`}
             >
-              {/* Column Header */}
-              <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-200">
-                <div>
-                  <h3 className="text-xs font-black text-slate-800">{stage.label}</h3>
-                  <span className="text-[10px] text-slate-400 font-medium">
-                    ₹{stageValue.toLocaleString()}
+              Kanban Board
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewFormat("TABLE")}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition ${
+                viewFormat === "TABLE"
+                  ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs"
+                  : "text-slate-500 hover:text-slate-900"
+              }`}
+            >
+              Data Table View
+            </button>
+          </div>
+        </div>
+
+        <MasterDataControls
+          activeView={activeView}
+          onViewChange={setActiveView}
+          viewCounts={viewCounts}
+          sortOptions={leadSortOptions}
+          currentSort={currentSort}
+          onSortChange={setCurrentSort}
+          onResetSort={() => setCurrentSort({ field: "businessName", direction: "asc" })}
+          filterGroups={leadFilterGroups}
+          activeFilters={activeFilters}
+          onApplyFilters={setActiveFilters}
+          onClearFilters={() => setActiveFilters({})}
+          onRemoveFilterChip={handleRemoveFilterChip}
+          totalMatchingCount={filteredLeads.length}
+          totalRecordsCount={leads.length}
+        />
+      </div>
+
+      {/* Main Content: Kanban Board vs Table View */}
+      {viewFormat === "KANBAN" ? (
+        <div className="grid grid-cols-1 md:grid-cols-3 xl:grid-cols-6 gap-3 overflow-x-auto pb-4">
+          {STAGES.map((stage) => {
+            const stageLeads = filteredLeads.filter((l) => l.stage === stage.key);
+            const stageValue = stageLeads.reduce((acc, l) => acc + (l.expectedVal || 0), 0);
+
+            return (
+              <div
+                key={stage.key}
+                className="bg-slate-100/70 dark:bg-slate-900/60 rounded-2xl p-3 border border-slate-200/80 dark:border-slate-800 flex flex-col min-w-[220px]"
+              >
+                {/* Column Header */}
+                <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-200 dark:border-slate-800">
+                  <div>
+                    <h3 className="text-xs font-black text-slate-800 dark:text-slate-200">{stage.label}</h3>
+                    <span className="text-[10px] text-slate-400 font-medium">
+                      ₹{stageValue.toLocaleString()}
+                    </span>
+                  </div>
+                  <span className="h-5 w-5 rounded-full bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-bold flex items-center justify-center border border-slate-200 dark:border-slate-700 shadow-xs">
+                    {stageLeads.length}
                   </span>
                 </div>
-                <span className="h-5 w-5 rounded-full bg-white text-slate-700 text-[10px] font-bold flex items-center justify-center border border-slate-200 shadow-xs">
-                  {stageLeads.length}
-                </span>
-              </div>
 
-              {/* Cards in this Stage */}
-              <div className="space-y-2.5 flex-1">
-                {stageLeads.map((lead) => (
-                  <div
-                    key={lead.id}
-                    className="bg-white rounded-xl p-3 border border-slate-200 shadow-xs hover:border-slate-300 transition space-y-2.5"
-                  >
-                    <div className="flex items-start justify-between gap-1">
-                      <span className="text-[9px] font-bold font-mono px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 uppercase">
+                {/* Cards in this Stage */}
+                <div className="space-y-2.5 flex-1">
+                  {stageLeads.map((lead) => (
+                    <div
+                      key={lead.id}
+                      className="bg-white dark:bg-slate-800/90 rounded-xl p-3 border border-slate-200 dark:border-slate-700 shadow-xs hover:border-slate-300 transition space-y-2.5"
+                    >
+                      <div className="flex items-start justify-between gap-1">
+                        <span className="text-[9px] font-bold font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 uppercase">
+                          {lead.leadType}
+                        </span>
+                        <span className="text-[10px] font-black text-emerald-600 dark:text-emerald-400">
+                          ₹{lead.expectedVal ? lead.expectedVal.toLocaleString() : "0"}
+                        </span>
+                      </div>
+
+                      <div>
+                        <h4 className="text-xs font-bold text-slate-900 dark:text-slate-100 leading-tight">
+                          {lead.businessName}
+                        </h4>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{lead.contactName}</p>
+                      </div>
+
+                      {lead.notes && (
+                        <p className="text-[10px] text-slate-600 dark:text-slate-400 italic bg-slate-50 dark:bg-slate-900/60 p-1.5 rounded-md border border-slate-100 dark:border-slate-800 line-clamp-2">
+                          &ldquo;{lead.notes}&rdquo;
+                        </p>
+                      )}
+
+                      <div className="pt-2 border-t border-slate-100 dark:border-slate-700/60 flex items-center justify-between text-[10px]">
+                        <a
+                          href={`tel:${lead.phone}`}
+                          className="text-slate-500 hover:text-indigo-600 font-medium flex items-center gap-1"
+                        >
+                          <Phone className="h-3 w-3" />
+                          <span>Call</span>
+                        </a>
+
+                        {/* Convert to Entity Button if Qualified */}
+                        {(lead.stage === "QUALIFIED" || lead.stage === "PROPOSAL") && (
+                          <button
+                            onClick={() => {
+                              setSelectedConvertLead(lead);
+                              setIsConvertModalOpen(true);
+                            }}
+                            className="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-bold transition flex items-center gap-0.5"
+                          >
+                            <Zap className="h-2.5 w-2.5" />
+                            <span>Convert</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Stage Transition Control */}
+                      <div className="pt-1 flex items-center justify-between">
+                        <span className="text-[9px] text-slate-400">Move:</span>
+                        <select
+                          value={lead.stage}
+                          onChange={(e) => handleStageChange(lead.id, e.target.value)}
+                          className="text-[10px] py-0.5 px-1.5 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 focus:outline-none"
+                        >
+                          {STAGES.map((s) => (
+                            <option key={s.key} value={s.key}>
+                              {s.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  ))}
+
+                  {stageLeads.length === 0 && (
+                    <div className="h-24 flex items-center justify-center border-2 border-dashed border-slate-200 dark:border-slate-800 rounded-xl text-[10px] text-slate-400 italic">
+                      Empty Stage
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        /* Table View */
+        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 shadow-xs overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                  <SortableTh columnKey="businessName" label="Business Name" currentSort={currentSort} onSort={setCurrentSort} />
+                  <SortableTh columnKey="contactName" label="Contact Person" currentSort={currentSort} onSort={setCurrentSort} />
+                  <SortableTh columnKey="leadType" label="Channel Type" currentSort={currentSort} onSort={setCurrentSort} />
+                  <SortableTh columnKey="stage" label="Stage" currentSort={currentSort} onSort={setCurrentSort} />
+                  <SortableTh columnKey="expectedVal" label="Expected Value" currentSort={currentSort} onSort={setCurrentSort} />
+                  <th className="px-4 py-3">Phone & Address</th>
+                  <SortableTh columnKey="createdAt" label="Created Date" currentSort={currentSort} onSort={setCurrentSort} />
+                  <th className="px-4 py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
+                {filteredLeads.map((lead) => (
+                  <tr key={lead.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
+                    <td className="px-4 py-3 font-semibold text-slate-900 dark:text-slate-100">
+                      {lead.businessName}
+                    </td>
+                    <td className="px-4 py-3 text-slate-600 dark:text-slate-400">{lead.contactName}</td>
+                    <td className="px-4 py-3">
+                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
                         {lead.leadType}
                       </span>
-                      <span className="text-[10px] font-black text-emerald-600">
-                        ₹{lead.expectedVal ? lead.expectedVal.toLocaleString() : "0"}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-900">
+                        {lead.stage}
                       </span>
-                    </div>
-
-                    <div>
-                      <h4 className="text-xs font-bold text-slate-900 leading-tight">
-                        {lead.businessName}
-                      </h4>
-                      <p className="text-[11px] text-slate-500 mt-0.5">{lead.contactName}</p>
-                    </div>
-
-                    {lead.notes && (
-                      <p className="text-[10px] text-slate-600 italic bg-slate-50 p-1.5 rounded-md border border-slate-100 line-clamp-2">
-                        &ldquo;{lead.notes}&rdquo;
-                      </p>
-                    )}
-
-                    <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[10px]">
-                      <a
-                        href={`tel:${lead.phone}`}
-                        className="text-slate-500 hover:text-indigo-600 font-medium flex items-center gap-1"
-                      >
-                        <Phone className="h-3 w-3" />
-                        <span>Call</span>
-                      </a>
-
-                      {/* Convert to Entity Button if Qualified */}
+                    </td>
+                    <td className="px-4 py-3 font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                      ₹{lead.expectedVal ? Number(lead.expectedVal).toLocaleString() : "0"}
+                    </td>
+                    <td className="px-4 py-3 text-slate-500 text-[11px]">
+                      {lead.phone} {lead.address ? `• ${lead.address}` : ""}
+                    </td>
+                    <td className="px-4 py-3 text-slate-400 text-[11px]">
+                      {lead.createdAt ? new Date(lead.createdAt).toLocaleDateString() : "—"}
+                    </td>
+                    <td className="px-4 py-3 text-right whitespace-nowrap">
                       {(lead.stage === "QUALIFIED" || lead.stage === "PROPOSAL") && (
                         <button
                           onClick={() => {
                             setSelectedConvertLead(lead);
                             setIsConvertModalOpen(true);
                           }}
-                          className="px-2 py-0.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-bold transition flex items-center gap-0.5"
+                          className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-bold shadow-xs"
                         >
-                          <Zap className="h-2.5 w-2.5" />
-                          <span>Convert</span>
+                          Convert
                         </button>
                       )}
-                    </div>
-
-                    {/* Stage Transition Control */}
-                    <div className="pt-1 flex items-center justify-between">
-                      <select
-                        value={lead.stage}
-                        disabled={isSubmitting}
-                        onChange={(e) => handleStageChange(lead.id, e.target.value)}
-                        className="w-full text-[10px] bg-slate-50 border border-slate-200 rounded px-1.5 py-1 text-slate-700 focus:outline-none"
-                      >
-                        {STAGES.map((s) => (
-                          <option key={s.key} value={s.key}>
-                            Move to: {s.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
+                    </td>
+                  </tr>
                 ))}
-
-                {stageLeads.length === 0 && (
-                  <div className="py-6 text-center text-slate-400 text-[11px] italic">
-                    No leads in this stage
-                  </div>
-                )}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {/* New Lead Modal */}
       {isModalOpen && (

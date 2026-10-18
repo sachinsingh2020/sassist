@@ -1,0 +1,875 @@
+"use client";
+
+import React, { useState, useMemo } from "react";
+import {
+  Filter,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown,
+  RotateCcw,
+  X,
+  Check,
+  Calendar,
+  Layers,
+  Trash2,
+  Archive,
+  CheckCircle2,
+  XCircle,
+  SlidersHorizontal,
+  ChevronDown,
+  Search,
+} from "lucide-react";
+
+export type MasterViewType = "ACTIVE" | "DEACTIVATED" | "RECYCLE_BIN";
+
+export interface SortConfig {
+  field: string;
+  direction: "asc" | "desc";
+}
+
+export interface FilterOption {
+  label: string;
+  value: string;
+}
+
+export interface FilterGroupConfig {
+  key: string;
+  label: string;
+  type: "multi-select" | "select" | "date-range" | "text";
+  options?: FilterOption[];
+  placeholder?: string;
+}
+
+export interface MasterDataControlsProps {
+  // Views
+  activeView: MasterViewType;
+  onViewChange: (view: MasterViewType) => void;
+  viewCounts: {
+    active: number;
+    deactivated: number;
+    recycleBin: number;
+  };
+
+  // Search (optional integrated search input)
+  searchQuery?: string;
+  onSearchChange?: (q: string) => void;
+  searchPlaceholder?: string;
+
+  // Sorting
+  sortOptions: Array<{ field: string; label: string }>;
+  currentSort: SortConfig;
+  onSortChange: (sort: SortConfig) => void;
+  onResetSort?: () => void;
+
+  // Filtering
+  filterGroups: FilterGroupConfig[];
+  activeFilters: Record<string, any>;
+  onApplyFilters?: (filters: Record<string, any>) => void;
+  onFilterChange?: (key: string, value: any) => void;
+  onClearFilters?: () => void;
+  onClearAllFilters?: () => void;
+  onRemoveFilterChip: (groupKey: string, valueToRemove?: string) => void;
+
+  // Counts
+  totalMatchingCount: number;
+  totalRecordsCount: number;
+}
+
+/**
+ * Top Toolbar containing the 3 Views (Active, Deactivated, Recycle Bin),
+ * Search Bar, Sort button & Dropdown, and Filter button & Slide-over Drawer.
+ */
+export default function MasterDataControls({
+  activeView,
+  onViewChange,
+  viewCounts,
+  searchQuery,
+  onSearchChange,
+  searchPlaceholder = "Search records...",
+  sortOptions,
+  currentSort,
+  onSortChange,
+  onResetSort,
+  filterGroups,
+  activeFilters,
+  onApplyFilters,
+  onFilterChange,
+  onClearFilters,
+  onClearAllFilters,
+  onRemoveFilterChip,
+  totalMatchingCount,
+  totalRecordsCount,
+}: MasterDataControlsProps) {
+  const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
+  const [sortDropdownOpen, setSortDropdownOpen] = useState(false);
+  const [draftFilters, setDraftFilters] = useState<Record<string, any>>(activeFilters);
+
+  const handleResetSort = () => {
+    if (onResetSort) {
+      onResetSort();
+    } else {
+      onSortChange({ field: sortOptions[0]?.field || "createdAt", direction: "asc" });
+    }
+  };
+
+  const clearAllFiltersHandler = () => {
+    if (onClearFilters) onClearFilters();
+    if (onClearAllFilters) onClearAllFilters();
+  };
+
+  // Sync draft filters when drawer opens
+  const handleOpenDrawer = () => {
+    setDraftFilters({ ...activeFilters });
+    setFilterDrawerOpen(true);
+  };
+
+  // Count active filters
+  const activeFilterCount = useMemo(() => {
+    let count = 0;
+    Object.entries(activeFilters).forEach(([k, val]) => {
+      if (!val) return;
+      if (Array.isArray(val) && val.length > 0) count++;
+      else if (typeof val === "object" && (val.from || val.to)) count++;
+      else if (typeof val === "string" && val.trim() !== "" && val !== "ALL") count++;
+    });
+    return count;
+  }, [activeFilters]);
+
+  // Draft filter handlers
+  const handleToggleMultiSelect = (groupKey: string, val: string) => {
+    const existing = draftFilters[groupKey] || [];
+    if (existing.includes(val)) {
+      setDraftFilters({
+        ...draftFilters,
+        [groupKey]: existing.filter((item: string) => item !== val),
+      });
+    } else {
+      setDraftFilters({
+        ...draftFilters,
+        [groupKey]: [...existing, val],
+      });
+    }
+  };
+
+  const handleSelectAllInGroup = (groupKey: string, options: FilterOption[]) => {
+    setDraftFilters({
+      ...draftFilters,
+      [groupKey]: options.map((o) => o.value),
+    });
+  };
+
+  const handleClearGroup = (groupKey: string) => {
+    const updated = { ...draftFilters };
+    delete updated[groupKey];
+    setDraftFilters(updated);
+  };
+
+  const handleApply = () => {
+    if (onApplyFilters) {
+      onApplyFilters(draftFilters);
+    } else if (onFilterChange) {
+      Object.entries(draftFilters).forEach(([k, v]) => {
+        onFilterChange(k, v);
+      });
+    }
+    setFilterDrawerOpen(false);
+  };
+
+  const handleDrawerClearAll = () => {
+    setDraftFilters({});
+    clearAllFiltersHandler();
+    setFilterDrawerOpen(false);
+  };
+
+  return (
+    <div className="space-y-3">
+      {/* View Tabs & Action Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-slate-900/90 p-2.5 sm:p-3 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+        {/* 1. Master Views: Active (Default), Deactivated, Recycle Bin (90 Days) */}
+        <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-950 rounded-xl border border-slate-200/80 dark:border-slate-800/80">
+          <button
+            type="button"
+            onClick={() => onViewChange("ACTIVE")}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+              activeView === "ACTIVE"
+                ? "bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-400 shadow-xs"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+            }`}
+          >
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+            <span>Active</span>
+            <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-slate-200/70 dark:bg-slate-700/60 font-mono">
+              {viewCounts.active}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onViewChange("DEACTIVATED")}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+              activeView === "DEACTIVATED"
+                ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+            }`}
+          >
+            <XCircle className="w-3.5 h-3.5 text-slate-500" />
+            <span>Deactivated</span>
+            <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-slate-200/70 dark:bg-slate-700/60 font-mono">
+              {viewCounts.deactivated}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onViewChange("RECYCLE_BIN")}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+              activeView === "RECYCLE_BIN"
+                ? "bg-white dark:bg-slate-800 text-rose-700 dark:text-rose-400 shadow-xs"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+            }`}
+          >
+            <Trash2 className="w-3.5 h-3.5 text-rose-500" />
+            <span>Recycle Bin</span>
+            <span className="text-[10px] text-slate-400 hidden md:inline">(90d)</span>
+            <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-slate-200/70 dark:bg-slate-700/60 font-mono">
+              {viewCounts.recycleBin}
+            </span>
+          </button>
+        </div>
+
+        {/* Search Input (optional) */}
+        {searchQuery !== undefined && onSearchChange !== undefined && (
+          <div className="relative flex-1 min-w-[220px] max-w-md">
+            <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder={searchPlaceholder}
+              className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            />
+          </div>
+        )}
+
+        {/* 2. Controls: Filter Button & Sorting Dropdown */}
+        <div className="flex items-center gap-2 flex-wrap">
+          {/* Filter Drawer Trigger */}
+          <button
+            type="button"
+            onClick={handleOpenDrawer}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border transition ${
+              activeFilterCount > 0
+                ? "bg-indigo-50 dark:bg-indigo-950/40 border-indigo-300 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300"
+                : "bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/50"
+            }`}
+          >
+            <Filter className="w-3.5 h-3.5 text-indigo-500" />
+            <span>Filter</span>
+            {activeFilterCount > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-indigo-600 text-white">
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
+
+          {/* Sort Dropdown */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setSortDropdownOpen(!sortDropdownOpen)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition"
+            >
+              <ArrowUpDown className="w-3.5 h-3.5 text-slate-500" />
+              <span>Sort: {sortOptions.find((s) => s.field === currentSort.field)?.label || currentSort.field}</span>
+              {currentSort.direction === "asc" ? (
+                <ArrowUp className="w-3 h-3 text-indigo-500" />
+              ) : (
+                <ArrowDown className="w-3 h-3 text-indigo-500" />
+              )}
+              <ChevronDown className="w-3 h-3 text-slate-400" />
+            </button>
+
+            {sortDropdownOpen && (
+              <div className="absolute right-0 mt-1.5 w-56 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl z-30 p-2 text-xs">
+                <div className="px-2.5 py-1.5 font-bold text-slate-400 uppercase text-[10px] tracking-wider">
+                  Sort Records By
+                </div>
+                <div className="space-y-1">
+                  {sortOptions.map((opt) => {
+                    const isSelected = currentSort.field === opt.field;
+                    return (
+                      <div
+                        key={opt.field}
+                        className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg cursor-pointer ${
+                          isSelected
+                            ? "bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 font-semibold"
+                            : "hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300"
+                        }`}
+                        onClick={() => {
+                          if (isSelected) {
+                            onSortChange({
+                              field: opt.field,
+                              direction: currentSort.direction === "asc" ? "desc" : "asc",
+                            });
+                          } else {
+                            onSortChange({ field: opt.field, direction: "asc" });
+                          }
+                          setSortDropdownOpen(false);
+                        }}
+                      >
+                        <span>{opt.label}</span>
+                        {isSelected && (
+                          <span className="text-[10px] font-mono uppercase bg-indigo-200 dark:bg-indigo-800 px-1.5 py-0.5 rounded">
+                            {currentSort.direction}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleResetSort();
+                      setSortDropdownOpen(false);
+                    }}
+                    className="flex items-center gap-1 text-[11px] text-slate-500 hover:text-rose-600 px-2 py-1 rounded"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    Reset Sorting
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSortChange({
+                        ...currentSort,
+                        direction: currentSort.direction === "asc" ? "desc" : "asc",
+                      });
+                      setSortDropdownOpen(false);
+                    }}
+                    className="text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold px-2 py-1 rounded"
+                  >
+                    Toggle {currentSort.direction === "asc" ? "Desc" : "Asc"}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* 3. Active Filter Chips Row */}
+      {(activeFilterCount > 0 || currentSort.field !== "createdAt") && (
+        <div className="flex items-center gap-2 flex-wrap text-xs bg-slate-100/70 dark:bg-slate-900/40 p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800/80">
+          <span className="text-[11px] font-semibold text-slate-500">Active Criteria:</span>
+
+          {/* Filter chips */}
+          {Object.entries(activeFilters).map(([k, val]) => {
+            const group = filterGroups.find((g) => g.key === k);
+            if (!val || !group) return null;
+
+            if (Array.isArray(val) && val.length > 0) {
+              return val.map((itemVal) => {
+                const optLabel = group.options?.find((o) => o.value === itemVal)?.label || itemVal;
+                return (
+                  <span
+                    key={`${k}-${itemVal}`}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-indigo-800 dark:text-indigo-200 text-xs"
+                  >
+                    <span className="text-[10px] text-indigo-500 font-medium">{group.label}:</span>
+                    <strong>{optLabel}</strong>
+                    <button
+                      type="button"
+                      onClick={() => onRemoveFilterChip(k, itemVal)}
+                      className="hover:text-rose-600"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                );
+              });
+            }
+
+            if (typeof val === "object" && (val.from || val.to)) {
+              return (
+                <span
+                  key={k}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-indigo-800 dark:text-indigo-200 text-xs"
+                >
+                  <span className="text-[10px] text-indigo-500 font-medium">{group.label}:</span>
+                  <strong>
+                    {val.from || "Start"} → {val.to || "End"}
+                  </strong>
+                  <button
+                    type="button"
+                    onClick={() => onRemoveFilterChip(k)}
+                    className="hover:text-rose-600"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              );
+            }
+
+            if (typeof val === "string" && val.trim() !== "" && val !== "ALL") {
+              const optLabel = group.options?.find((o) => o.value === val)?.label || val;
+              return (
+                <span
+                  key={k}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-indigo-800 dark:text-indigo-200 text-xs"
+                >
+                  <span className="text-[10px] text-indigo-500 font-medium">{group.label}:</span>
+                  <strong>{optLabel}</strong>
+                  <button
+                    type="button"
+                    onClick={() => onRemoveFilterChip(k)}
+                    className="hover:text-rose-600"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </span>
+              );
+            }
+
+            return null;
+          })}
+
+          {/* Sorting chip */}
+          {currentSort.field !== "createdAt" && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-slate-200 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-xs">
+              <span className="text-[10px] text-slate-500 font-medium">Sorted:</span>
+              <strong>
+                {sortOptions.find((s) => s.field === currentSort.field)?.label || currentSort.field} (
+                {currentSort.direction})
+              </strong>
+              <button type="button" onClick={handleResetSort} className="hover:text-rose-600">
+                <X className="w-3 h-3" />
+              </button>
+            </span>
+          )}
+
+          {/* Matching Count & Clear All */}
+          <div className="ml-auto flex items-center gap-2 text-xs">
+            <span className="font-semibold text-slate-600 dark:text-slate-400">
+              Matching:{" "}
+              <strong className="text-slate-900 dark:text-slate-100 font-mono">
+                {totalMatchingCount}
+              </strong>{" "}
+              of {totalRecordsCount}
+            </span>
+            <button
+              type="button"
+              onClick={clearAllFiltersHandler}
+              className="text-xs text-rose-600 hover:text-rose-700 font-semibold hover:underline"
+            >
+              Clear All
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 4. Advanced Group-Wise Filter Drawer */}
+      {filterDrawerOpen && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
+          <div className="w-full max-w-md bg-white dark:bg-slate-900 h-full shadow-2xl flex flex-col border-l border-slate-200 dark:border-slate-800 animate-in slide-in-from-right duration-200">
+            {/* Drawer Header */}
+            <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <SlidersHorizontal className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+                <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                  Filter Master Records
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setFilterDrawerOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Drawer Body (Dynamic Fields) */}
+            <div className="flex-1 overflow-y-auto p-6 space-y-6">
+              {filterGroups.map((group) => {
+                if (group.type === "multi-select" && group.options) {
+                  const selectedVals = draftFilters[group.key] || [];
+                  return (
+                    <div key={group.key} className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
+                          {group.label}
+                        </label>
+                        <div className="flex items-center gap-2 text-[11px]">
+                          <button
+                            type="button"
+                            onClick={() => handleSelectAllInGroup(group.key, group.options!)}
+                            className="text-indigo-600 dark:text-indigo-400 hover:underline"
+                          >
+                            Select All
+                          </button>
+                          <span className="text-slate-300">|</span>
+                          <button
+                            type="button"
+                            onClick={() => handleClearGroup(group.key)}
+                            className="text-slate-500 hover:underline"
+                          >
+                            Clear
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-48 overflow-y-auto pr-1">
+                        {group.options.map((opt) => {
+                          const isChecked = selectedVals.includes(opt.value);
+                          return (
+                            <label
+                              key={opt.value}
+                              className={`flex items-center gap-2 p-2 rounded-xl border text-xs cursor-pointer transition select-none ${
+                                isChecked
+                                  ? "bg-indigo-50 dark:bg-indigo-950/40 border-indigo-300 dark:border-indigo-800 text-indigo-900 dark:text-indigo-200 font-semibold"
+                                  : "border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/60 text-slate-700 dark:text-slate-300"
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() => handleToggleMultiSelect(group.key, opt.value)}
+                                className="rounded text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5"
+                              />
+                              <span className="truncate">{opt.label}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                }
+
+                if (group.type === "select" && group.options) {
+                  return (
+                    <div key={group.key} className="space-y-1.5">
+                      <label className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
+                        {group.label}
+                      </label>
+                      <select
+                        value={draftFilters[group.key] || "ALL"}
+                        onChange={(e) =>
+                          setDraftFilters({
+                            ...draftFilters,
+                            [group.key]: e.target.value === "ALL" ? undefined : e.target.value,
+                          })
+                        }
+                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      >
+                        <option value="ALL">All {group.label}s</option>
+                        {group.options.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  );
+                }
+
+                if (group.type === "date-range") {
+                  const currentRange = draftFilters[group.key] || { from: "", to: "" };
+                  return (
+                    <div key={group.key} className="space-y-1.5">
+                      <label className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
+                        {group.label} (Date Range)
+                      </label>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <span className="text-[10px] text-slate-500 block mb-0.5">From Date</span>
+                          <input
+                            type="date"
+                            value={currentRange.from || ""}
+                            onChange={(e) =>
+                              setDraftFilters({
+                                ...draftFilters,
+                                [group.key]: { ...currentRange, from: e.target.value },
+                              })
+                            }
+                            className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                          />
+                        </div>
+                        <div>
+                          <span className="text-[10px] text-slate-500 block mb-0.5">To Date</span>
+                          <input
+                            type="date"
+                            value={currentRange.to || ""}
+                            onChange={(e) =>
+                              setDraftFilters({
+                                ...draftFilters,
+                                [group.key]: { ...currentRange, to: e.target.value },
+                              })
+                            }
+                            className="w-full px-2.5 py-1.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                }
+
+                if (group.type === "text") {
+                  return (
+                    <div key={group.key} className="space-y-1.5">
+                      <label className="text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
+                        {group.label}
+                      </label>
+                      <input
+                        type="text"
+                        value={draftFilters[group.key] || ""}
+                        onChange={(e) =>
+                          setDraftFilters({ ...draftFilters, [group.key]: e.target.value })
+                        }
+                        placeholder={group.placeholder || `Search ${group.label}...`}
+                        className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      />
+                    </div>
+                  );
+                }
+
+                return null;
+              })}
+            </div>
+
+            {/* Drawer Footer */}
+            <div className="px-6 py-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-950/50">
+              <button
+                type="button"
+                onClick={handleDrawerClearAll}
+                className="text-xs font-semibold text-rose-600 hover:text-rose-700 px-3 py-1.5 rounded-lg"
+              >
+                Clear All
+              </button>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setFilterDrawerOpen(false)}
+                  className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleApply}
+                  className="px-4 py-2 text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl shadow-md shadow-indigo-600/30"
+                >
+                  Apply Filters
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Clickable column header helper that indicates sorting state and toggles asc/desc/reset.
+ */
+export function SortableTh({
+  columnKey,
+  field,
+  label,
+  children,
+  currentSort,
+  onSort,
+  className = "",
+}: {
+  columnKey?: string;
+  field?: string;
+  label?: string;
+  children?: React.ReactNode;
+  currentSort: SortConfig;
+  onSort: (sort: SortConfig) => void;
+  className?: string;
+}) {
+  const targetField = field || columnKey || "";
+  const displayLabel = children ?? label ?? targetField;
+  const isSorted = currentSort.field === targetField;
+
+  const handleClick = () => {
+    if (isSorted) {
+      if (currentSort.direction === "asc") {
+        onSort({ field: targetField, direction: "desc" });
+      } else {
+        onSort({ field: "createdAt", direction: "desc" });
+      }
+    } else {
+      onSort({ field: targetField, direction: "asc" });
+    }
+  };
+
+  return (
+    <th
+      onClick={handleClick}
+      className={`cursor-pointer select-none group px-4 py-3 text-[11px] font-semibold tracking-wider transition ${className} ${
+        isSorted
+          ? "text-indigo-600 dark:text-indigo-400 bg-indigo-50/50 dark:bg-indigo-950/20"
+          : "text-slate-500 hover:text-slate-800 dark:hover:text-slate-200"
+      }`}
+    >
+      <div className="inline-flex items-center gap-1.5">
+        <span>{displayLabel}</span>
+        {isSorted ? (
+          currentSort.direction === "asc" ? (
+            <ArrowUp className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+          ) : (
+            <ArrowDown className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+          )
+        ) : (
+          <ArrowUpDown className="w-3 h-3 text-slate-300 dark:text-slate-600 opacity-0 group-hover:opacity-100 transition-opacity" />
+        )}
+      </div>
+    </th>
+  );
+}
+
+/**
+ * Robust filtering and sorting utility that executes the exact multi-group logic,
+ * view separation, and stable sorting on the complete dataset.
+ */
+export function filterAndSortDataset<T extends Record<string, any>>({
+  records,
+  activeView,
+  searchQuery = "",
+  searchFields = ["name"],
+  activeFilters = {},
+  currentSort = { field: "createdAt", direction: "desc" },
+}: {
+  records: T[];
+  activeView: MasterViewType;
+  searchQuery?: string;
+  searchFields?: string[];
+  activeFilters?: Record<string, any>;
+  currentSort?: SortConfig;
+}): { filteredRecords: T[]; counts: { active: number; deactivated: number; recycleBin: number } } {
+  // Compute view counts across ALL records
+  let activeCount = 0;
+  let deactivatedCount = 0;
+  let recycleBinCount = 0;
+
+  records.forEach((r) => {
+    const isDeleted = r.isDeleted === true || r.status === "DELETED";
+    const isDeactivated =
+      r.status === "INACTIVE" ||
+      r.status === "DEACTIVATED" ||
+      r.status === "DISCONTINUED" ||
+      r.isActive === false;
+
+    if (isDeleted) recycleBinCount++;
+    else if (isDeactivated) deactivatedCount++;
+    else activeCount++;
+  });
+
+  // Step 1: Filter by current view
+  let step1 = records.filter((r) => {
+    const isDeleted = r.isDeleted === true || r.status === "DELETED";
+    const isDeactivated =
+      r.status === "INACTIVE" ||
+      r.status === "DEACTIVATED" ||
+      r.status === "DISCONTINUED" ||
+      r.isActive === false;
+
+    if (activeView === "RECYCLE_BIN") return isDeleted;
+    if (activeView === "DEACTIVATED") return !isDeleted && isDeactivated;
+    return !isDeleted && !isDeactivated;
+  });
+
+  // Step 2: Search Query across specified searchFields
+  if (searchQuery.trim()) {
+    const q = searchQuery.toLowerCase().trim();
+    step1 = step1.filter((r) => {
+      return searchFields.some((f) => {
+        const val = r[f];
+        if (val === null || val === undefined) return false;
+        return String(val).toLowerCase().includes(q);
+      });
+    });
+  }
+
+  // Step 3: Group-Wise Filters (OR within group, AND across groups)
+  step1 = step1.filter((r) => {
+    for (const [filterKey, filterVal] of Object.entries(activeFilters)) {
+      if (!filterVal) continue;
+
+      // Multi-select: Record matches if r[filterKey] is IN the selected array
+      if (Array.isArray(filterVal) && filterVal.length > 0) {
+        const recordVal = r[filterKey];
+        if (!filterVal.includes(recordVal)) {
+          return false;
+        }
+      }
+
+      // Single select: Record matches if r[filterKey] === filterVal
+      else if (typeof filterVal === "string" && filterVal !== "ALL" && filterVal.trim() !== "") {
+        const recordVal = String(r[filterKey] || "").toLowerCase();
+        if (recordVal !== filterVal.toLowerCase()) {
+          return false;
+        }
+      }
+
+      // Date Range: Record date falls within [from, to]
+      else if (typeof filterVal === "object" && (filterVal.from || filterVal.to)) {
+        const recordDateStr = r[filterKey] || r.createdAt;
+        if (!recordDateStr) return false;
+        const recordDate = new Date(recordDateStr).getTime();
+        if (filterVal.from) {
+          const fromTime = new Date(filterVal.from).getTime();
+          if (recordDate < fromTime) return false;
+        }
+        if (filterVal.to) {
+          const toTime = new Date(filterVal.to + "T23:59:59").getTime();
+          if (recordDate > toTime) return false;
+        }
+      }
+    }
+    return true;
+  });
+
+  // Step 4: Sort complete matching dataset
+  const sorted = [...step1].sort((a, b) => {
+    let valA = a[currentSort.field];
+    let valB = b[currentSort.field];
+
+    if (valA === valB) return 0;
+    if (valA === null || valA === undefined) return 1;
+    if (valB === null || valB === undefined) return -1;
+
+    // Date sorting
+    if (currentSort.field.toLowerCase().includes("date") || currentSort.field.toLowerCase().includes("at")) {
+      const timeA = new Date(valA).getTime() || 0;
+      const timeB = new Date(valB).getTime() || 0;
+      return currentSort.direction === "asc" ? timeA - timeB : timeB - timeA;
+    }
+
+    // Number sorting
+    if (typeof valA === "number" && typeof valB === "number") {
+      return currentSort.direction === "asc" ? valA - valB : valB - valA;
+    }
+
+    // String sorting
+    const strA = String(valA).toLowerCase();
+    const strB = String(valB).toLowerCase();
+    const cmp = strA.localeCompare(strB);
+    return currentSort.direction === "asc" ? cmp : -cmp;
+  });
+
+  return {
+    filteredRecords: sorted,
+    counts: {
+      active: activeCount,
+      deactivated: deactivatedCount,
+      recycleBin: recycleBinCount,
+    },
+  };
+}

@@ -24,8 +24,10 @@ import {
   Sparkles,
   ChevronRight,
   ExternalLink,
+  Plus,
 } from "lucide-react";
 import {
+  adminCreateUser,
   adminUpdateUserCredentials,
   adminUpdateUserPermissions,
   switchActiveUser,
@@ -78,6 +80,20 @@ export default function UsersAccessClient({ initialUsers, currentUser }: UsersAc
     isActive: true,
   });
   const [showPassword, setShowPassword] = useState(false);
+
+  // Create User Form State
+  const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [createForm, setCreateForm] = useState({
+    name: "",
+    email: "",
+    phone: "",
+    password: "password123",
+    role: "SALES_REP" as Role,
+    empCode: "",
+    designation: "",
+    department: "Field Sales",
+  });
+  const [showCreatePassword, setShowCreatePassword] = useState(false);
 
   // Permission Form State
   const [permModules, setPermModules] = useState<Record<string, ModulePermissionConfig>>({});
@@ -249,6 +265,64 @@ export default function UsersAccessClient({ initialUsers, currentUser }: UsersAc
     });
   };
 
+  const handleCreateUser = (e: React.FormEvent) => {
+    e.preventDefault();
+    setMessage(null);
+
+    startTransition(async () => {
+      const res = await adminCreateUser({
+        name: createForm.name,
+        email: createForm.email,
+        phone: createForm.phone,
+        role: createForm.role,
+        passwordPlain: createForm.password,
+        empCode: createForm.empCode || undefined,
+        designation: createForm.designation || undefined,
+        department: createForm.department || undefined,
+      });
+
+      if (res.success && res.user) {
+        setUsers((prev) => [
+          {
+            id: res.user.id,
+            name: res.user.name,
+            email: res.user.email,
+            phone: res.user.phone,
+            role: res.user.role,
+            isActive: res.user.isActive,
+            employee: {
+              id: "new-emp-" + Date.now(),
+              empCode: createForm.empCode || "EMP-NEW",
+              name: res.user.name,
+              designation: createForm.designation || res.user.role,
+              department: createForm.department || "Field Sales",
+            },
+            permissions: { modules: {} },
+            updatedAt: new Date(),
+          },
+          ...prev,
+        ]);
+        setMessage({
+          type: "success",
+          text: `User account '${createForm.name}' created successfully with role ${createForm.role}!`,
+        });
+        setCreateModalOpen(false);
+        setCreateForm({
+          name: "",
+          email: "",
+          phone: "",
+          password: "password123",
+          role: "SALES_REP" as Role,
+          empCode: "",
+          designation: "",
+          department: "Field Sales",
+        });
+      } else {
+        setMessage({ type: "error", text: res.error || "Failed to create user account." });
+      }
+    });
+  };
+
   // Group modules by category
   const moduleGroups = ["Workforce", "Commercial", "Field Operations", "Reports & Folders", "Automation", "Administration"];
 
@@ -280,6 +354,13 @@ export default function UsersAccessClient({ initialUsers, currentUser }: UsersAc
             filename="user_credentials_directory.csv"
             label="Export Users"
           />
+          <button
+            onClick={() => setCreateModalOpen(true)}
+            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white shadow-md shadow-indigo-600/20 transition"
+          >
+            <Plus className="w-4 h-4" />
+            Create New User
+          </button>
         </div>
       </div>
 
@@ -826,6 +907,172 @@ export default function UsersAccessClient({ initialUsers, currentUser }: UsersAc
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Create New User Modal */}
+      {createModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full shadow-2xl overflow-hidden">
+            <div className="px-6 py-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400">
+                  <Plus className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
+                    Create New User Account
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Provision login credentials and assign role permissions
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setCreateModalOpen(false)}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateUser} className="p-6 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Full Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={createForm.name}
+                    onChange={(e) => setCreateForm({ ...createForm, name: e.target.value })}
+                    placeholder="e.g. Ramesh Patel"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Email Address (Login ID) *
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={createForm.email}
+                    onChange={(e) => setCreateForm({ ...createForm, email: e.target.value })}
+                    placeholder="e.g. ramesh@sassist.com"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Assigned Role *
+                  </label>
+                  <select
+                    value={createForm.role}
+                    onChange={(e) => setCreateForm({ ...createForm, role: e.target.value as Role })}
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  >
+                    <option value="SUPER_ADMIN">SUPER_ADMIN (Full Control)</option>
+                    <option value="AREA_SALES_MANAGER">AREA_SALES_MANAGER</option>
+                    <option value="SALES_REP">SALES_REP (Field Officer)</option>
+                    <option value="DISTRIBUTOR">DISTRIBUTOR (Stockist)</option>
+                    <option value="RETAILER">RETAILER (Store Partner)</option>
+                    <option value="PROMOTER">PROMOTER (In-Store)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Employee Code
+                  </label>
+                  <input
+                    type="text"
+                    value={createForm.empCode}
+                    onChange={(e) => setCreateForm({ ...createForm, empCode: e.target.value })}
+                    placeholder="e.g. EMP-501 (Auto if blank)"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Designation
+                  </label>
+                  <input
+                    type="text"
+                    value={createForm.designation}
+                    onChange={(e) => setCreateForm({ ...createForm, designation: e.target.value })}
+                    placeholder="e.g. Senior Area Executive"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Department
+                  </label>
+                  <input
+                    type="text"
+                    value={createForm.department}
+                    onChange={(e) => setCreateForm({ ...createForm, department: e.target.value })}
+                    placeholder="e.g. Field Sales"
+                    className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Login Password *
+                </label>
+                <div className="relative">
+                  <input
+                    type={showCreatePassword ? "text" : "password"}
+                    required
+                    value={createForm.password}
+                    onChange={(e) => setCreateForm({ ...createForm, password: e.target.value })}
+                    placeholder="Set temporary or permanent password..."
+                    className="w-full px-3 py-2 pr-9 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowCreatePassword(!showCreatePassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  >
+                    {showCreatePassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+                <p className="text-[10px] text-slate-400 mt-1">
+                  Default password is <code className="text-indigo-600">password123</code>.
+                </p>
+              </div>
+
+              <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCreateModalOpen(false)}
+                  className="px-4 py-2 text-xs font-semibold rounded-xl border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isPending}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow-md shadow-indigo-600/30 transition disabled:opacity-50"
+                >
+                  {isPending ? <RefreshCw className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                  Create User
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

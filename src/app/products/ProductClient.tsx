@@ -43,6 +43,13 @@ import {
 import Link from "next/link";
 import RefreshButton from "@/components/RefreshButton";
 import { useAuth } from "@/components/AuthProvider";
+import MasterDataControls, {
+  SortableTh,
+  filterAndSortDataset,
+  MasterViewType,
+  SortConfig,
+  FilterGroupConfig,
+} from "@/components/MasterDataControls";
 
 interface ProductClientProps {
   initialProducts: any[];
@@ -60,10 +67,10 @@ export default function ProductClient({
 
   const [products, setProducts] = useState(initialProducts);
   const [searchTerm, setSearchTerm] = useState("");
-  const [selectedCategory, setSelectedCategory] = useState("ALL");
-  const [selectedBrand, setSelectedBrand] = useState("ALL");
-  const [selectedStatus, setSelectedStatus] = useState("ALL");
-  const [selectedProductType, setSelectedProductType] = useState("ALL");
+  // Master Views (ACTIVE is ALWAYS default on page open)
+  const [activeView, setActiveView] = useState<MasterViewType>("ACTIVE");
+  const [currentSort, setCurrentSort] = useState<SortConfig>({ field: "name", direction: "asc" });
+  const [activeFilters, setActiveFilters] = useState<Record<string, any>>({});
 
   // Selection for bulk actions
   const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
@@ -127,23 +134,91 @@ export default function ProductClient({
     return Array.from(set);
   }, [products]);
 
-  // Filtered Products
-  const filteredProducts = useMemo(() => {
-    return products.filter((p) => {
-      const matchSearch =
-        p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        p.sku.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (p.brand && p.brand.toLowerCase().includes(searchTerm.toLowerCase())) ||
-        (p.barcode && p.barcode.toLowerCase().includes(searchTerm.toLowerCase()));
+  // Filter Groups for Product Master
+  const productFilterGroups: FilterGroupConfig[] = useMemo(() => [
+    {
+      key: "categoryId",
+      label: "Category",
+      type: "multi-select",
+      options: categories.map((c) => ({ label: c.name, value: c.id })),
+    },
+    {
+      key: "brand",
+      label: "Brand",
+      type: "multi-select",
+      options: uniqueBrands.map((b) => ({ label: b, value: b })),
+    },
+    {
+      key: "productType",
+      label: "Product Type",
+      type: "multi-select",
+      options: [
+        { label: "Finished Goods", value: "FINISHED_GOODS" },
+        { label: "Raw Material", value: "RAW_MATERIAL" },
+        { label: "Packaging", value: "PACKAGING" },
+        { label: "Consumable", value: "CONSUMABLE" },
+      ],
+    },
+    {
+      key: "status",
+      label: "Status",
+      type: "select",
+      options: [
+        { label: "Active", value: "ACTIVE" },
+        { label: "Inactive", value: "INACTIVE" },
+        { label: "Discontinued", value: "DISCONTINUED" },
+      ],
+    },
+    {
+      key: "createdAt",
+      label: "Created Date",
+      type: "date-range",
+    },
+    {
+      key: "updatedAt",
+      label: "Modified Date",
+      type: "date-range",
+    },
+  ], [categories, uniqueBrands]);
 
-      const matchCat = selectedCategory === "ALL" || p.categoryId === selectedCategory;
-      const matchBrand = selectedBrand === "ALL" || p.brand === selectedBrand;
-      const matchStatus = selectedStatus === "ALL" || p.status === selectedStatus;
-      const matchType = selectedProductType === "ALL" || p.productType === selectedProductType;
+  // Master Sorting Options for Product Master
+  const productSortOptions = [
+    { field: "name", label: "Product Name" },
+    { field: "sku", label: "SKU Code" },
+    { field: "brand", label: "Brand" },
+    { field: "basePrice", label: "Base Wholesale Price" },
+    { field: "mrp", label: "MRP" },
+    { field: "retailerPrice", label: "Retailer Price" },
+    { field: "stockQuantity", label: "Stock Quantity" },
+    { field: "status", label: "Status" },
+    { field: "createdAt", label: "Created Date" },
+    { field: "updatedAt", label: "Modified Date" },
+  ];
 
-      return matchSearch && matchCat && matchBrand && matchStatus && matchType;
+  // Filtering & Sorting across complete dataset
+  const { filteredRecords: filteredProducts, counts: viewCounts } = useMemo(() => {
+    return filterAndSortDataset({
+      records: products,
+      activeView,
+      searchQuery: searchTerm,
+      searchFields: ["name", "sku", "brand", "barcode", "hsnCode", "subcategory"],
+      activeFilters,
+      currentSort,
     });
-  }, [products, searchTerm, selectedCategory, selectedBrand, selectedStatus, selectedProductType]);
+  }, [products, activeView, searchTerm, activeFilters, currentSort]);
+
+  const handleRemoveFilterChip = (groupKey: string, valToRemove?: string) => {
+    setActiveFilters((prev) => {
+      const next = { ...prev };
+      if (valToRemove && Array.isArray(next[groupKey])) {
+        next[groupKey] = next[groupKey].filter((v: string) => v !== valToRemove);
+        if (next[groupKey].length === 0) delete next[groupKey];
+      } else {
+        delete next[groupKey];
+      }
+      return next;
+    });
+  };
 
   // KPI Calculations
   const totalSkus = products.length;
@@ -603,68 +678,25 @@ export default function ProductClient({
         </div>
       </div>
 
-      {/* Multi-Filter Search Bar */}
-      <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs space-y-3">
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
-          {/* Search */}
-          <div className="relative md:col-span-2">
-            <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search by SKU, Product Name, Barcode, Brand..."
-              className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-800"
-            />
-          </div>
-
-          {/* Category Filter */}
-          <div>
-            <select
-              value={selectedCategory}
-              onChange={(e) => setSelectedCategory(e.target.value)}
-              className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 focus:outline-none"
-            >
-              <option value="ALL">All Categories ({categories.length})</option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Brand Filter */}
-          <div>
-            <select
-              value={selectedBrand}
-              onChange={(e) => setSelectedBrand(e.target.value)}
-              className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 focus:outline-none"
-            >
-              <option value="ALL">All Brands ({uniqueBrands.length})</option>
-              {uniqueBrands.map((b) => (
-                <option key={b} value={b}>
-                  {b}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Status Filter */}
-          <div>
-            <select
-              value={selectedStatus}
-              onChange={(e) => setSelectedStatus(e.target.value)}
-              className="w-full text-xs bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 focus:outline-none"
-            >
-              <option value="ALL">All Statuses</option>
-              <option value="ACTIVE">ACTIVE</option>
-              <option value="INACTIVE">INACTIVE</option>
-              <option value="DISCONTINUED">DISCONTINUED</option>
-            </select>
-          </div>
-        </div>
-      </div>
+      {/* Master Data Controls: 3 Views, Dynamic Filter Panel, Sorting Controls, Filter Chips */}
+      <MasterDataControls
+        activeView={activeView}
+        onViewChange={setActiveView}
+        viewCounts={viewCounts}
+        searchQuery={searchTerm}
+        onSearchChange={setSearchTerm}
+        searchPlaceholder="Search by SKU, Product Name, Barcode, Brand..."
+        filterGroups={productFilterGroups}
+        activeFilters={activeFilters}
+        onFilterChange={(k: string, v: any) => setActiveFilters((prev) => ({ ...prev, [k]: v }))}
+        onClearAllFilters={() => setActiveFilters({})}
+        onRemoveFilterChip={handleRemoveFilterChip}
+        sortOptions={productSortOptions}
+        currentSort={currentSort}
+        onSortChange={setCurrentSort}
+        totalMatchingCount={filteredProducts.length}
+        totalRecordsCount={products.length}
+      />
 
       {/* Main Products Table */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
@@ -683,16 +715,30 @@ export default function ProductClient({
                     className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                   />
                 </th>
-                <th className="py-3 px-4">SKU Code</th>
-                <th className="py-3 px-4">Product Details</th>
-                <th className="py-3 px-4">Category / Brand</th>
+                <SortableTh field="sku" currentSort={currentSort} onSort={setCurrentSort} className="py-3 px-4">
+                  SKU Code
+                </SortableTh>
+                <SortableTh field="name" currentSort={currentSort} onSort={setCurrentSort} className="py-3 px-4">
+                  Product Details
+                </SortableTh>
+                <SortableTh field="brand" currentSort={currentSort} onSort={setCurrentSort} className="py-3 px-4">
+                  Category / Brand
+                </SortableTh>
                 <th className="py-3 px-4">UOM</th>
-                <th className="py-3 px-4 text-right">Base Wholesale</th>
-                <th className="py-3 px-4 text-right">MRP</th>
+                <SortableTh field="basePrice" currentSort={currentSort} onSort={setCurrentSort} className="py-3 px-4 text-right">
+                  Base Wholesale
+                </SortableTh>
+                <SortableTh field="mrp" currentSort={currentSort} onSort={setCurrentSort} className="py-3 px-4 text-right">
+                  MRP
+                </SortableTh>
                 <th className="py-3 px-4 text-right">Distributor</th>
-                <th className="py-3 px-4 text-right">Retailer</th>
+                <SortableTh field="retailerPrice" currentSort={currentSort} onSort={setCurrentSort} className="py-3 px-4 text-right">
+                  Retailer
+                </SortableTh>
                 <th className="py-3 px-4 text-right">Margin %</th>
-                <th className="py-3 px-4 text-center">Status</th>
+                <SortableTh field="status" currentSort={currentSort} onSort={setCurrentSort} className="py-3 px-4 text-center">
+                  Status
+                </SortableTh>
                 <DynamicTableHeaders fields={fieldDefinitions} />
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>

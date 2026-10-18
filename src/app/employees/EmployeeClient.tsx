@@ -42,6 +42,13 @@ import {
 } from "@/actions/employee";
 import ExportButton from "@/components/ExportButton";
 import RefreshButton from "@/components/RefreshButton";
+import MasterDataControls, {
+  SortableTh,
+  filterAndSortDataset,
+  MasterViewType,
+  SortConfig,
+  FilterGroupConfig,
+} from "@/components/MasterDataControls";
 import DynamicFormRenderer, {
   FieldDefinitionDTO,
 } from "@/components/custom-fields/DynamicFormRenderer";
@@ -77,9 +84,107 @@ export default function EmployeeClient({
   const [employees, setEmployees] = useState(initialEmployees);
   const [stats, setStats] = useState(initialStats);
   const [searchTerm, setSearchTerm] = useState("");
-  const [departmentFilter, setDepartmentFilter] = useState("ALL");
-  const [statusFilter, setStatusFilter] = useState("ALL");
   const [viewMode, setViewMode] = useState<"TABLE" | "HIERARCHY">("TABLE");
+
+  // Master Views (ACTIVE is ALWAYS default on page open)
+  const [activeView, setActiveView] = useState<MasterViewType>("ACTIVE");
+  const [currentSort, setCurrentSort] = useState<SortConfig>({ field: "name", direction: "asc" });
+  const [activeFilters, setActiveFilters] = useState<Record<string, any>>({});
+
+  // Dynamic Filter Configuration for Employee Master
+  const employeeFilterGroups: FilterGroupConfig[] = useMemo(() => [
+    {
+      key: "designation",
+      label: "Designation",
+      type: "multi-select",
+      options: designationOptions.length > 0
+        ? designationOptions.map((d) => ({ label: d.label, value: d.value }))
+        : Array.from(new Set(employees.map((e) => e.designation))).filter(Boolean).map((d) => ({
+            label: d,
+            value: d,
+          })),
+    },
+    {
+      key: "department",
+      label: "Department",
+      type: "multi-select",
+      options: departmentOptions.length > 0
+        ? departmentOptions.map((d) => ({ label: d.label, value: d.value }))
+        : Array.from(new Set(employees.map((e) => e.department))).filter(Boolean).map((d) => ({
+            label: d,
+            value: d,
+          })),
+    },
+    {
+      key: "managerId",
+      label: "Reporting Manager",
+      type: "select",
+      options: employees.map((e) => ({ label: `${e.name} (${e.empCode})`, value: e.id })),
+    },
+    {
+      key: "status",
+      label: "Employee Status",
+      type: "select",
+      options: [
+        { label: "Active", value: "ACTIVE" },
+        { label: "Vacant Position", value: "VACANT" },
+        { label: "On Leave", value: "ON_LEAVE" },
+        { label: "Inactive", value: "INACTIVE" },
+      ],
+    },
+    {
+      key: "territoryName",
+      label: "Location / Territory",
+      type: "text",
+      placeholder: "e.g. Mumbai, Delhi, North",
+    },
+    {
+      key: "createdAt",
+      label: "Joining / Created Date",
+      type: "date-range",
+    },
+    {
+      key: "updatedAt",
+      label: "Modified Date",
+      type: "date-range",
+    },
+  ], [employees, designationOptions, departmentOptions]);
+
+  // Master Sorting Configuration
+  const employeeSortOptions = [
+    { field: "name", label: "Employee Name" },
+    { field: "empCode", label: "Employee ID" },
+    { field: "designation", label: "Designation" },
+    { field: "department", label: "Department" },
+    { field: "status", label: "Status" },
+    { field: "createdAt", label: "Created Date" },
+    { field: "updatedAt", label: "Modified Date" },
+  ];
+
+  // Robust Filtering and Sorting across complete dataset
+  const { filteredRecords: filteredEmployees, counts: viewCounts } = useMemo(() => {
+    return filterAndSortDataset({
+      records: employees,
+      activeView,
+      searchQuery: searchTerm,
+      searchFields: ["name", "empCode", "email", "designation", "department", "territoryName"],
+      activeFilters,
+      currentSort,
+    });
+  }, [employees, activeView, searchTerm, activeFilters, currentSort]);
+
+  const handleRemoveFilterChip = (groupKey: string, valToRemove?: string) => {
+    setActiveFilters((prev) => {
+      const next = { ...prev };
+      if (valToRemove && Array.isArray(next[groupKey])) {
+        next[groupKey] = next[groupKey].filter((v: string) => v !== valToRemove);
+        if (next[groupKey].length === 0) delete next[groupKey];
+      } else {
+        delete next[groupKey];
+      }
+      return next;
+    });
+  };
 
   // Modal States
   const [formModalOpen, setFormModalOpen] = useState(false);
@@ -126,24 +231,6 @@ export default function EmployeeClient({
   const [customFields, setCustomFields] = useState<Record<string, any>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [isSaving, startSavingTransition] = useTransition();
-
-  // Filtered list
-  const filteredEmployees = useMemo(() => {
-    return employees.filter((emp) => {
-      const matchSearch =
-        searchTerm === "" ||
-        emp.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        emp.empCode.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        emp.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        emp.designation.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (emp.territoryName && emp.territoryName.toLowerCase().includes(searchTerm.toLowerCase()));
-
-      const matchDept = departmentFilter === "ALL" || emp.department === departmentFilter;
-      const matchStatus = statusFilter === "ALL" || emp.status === statusFilter;
-
-      return matchSearch && matchDept && matchStatus;
-    });
-  }, [employees, searchTerm, departmentFilter, statusFilter]);
 
   // Open Create Modal
   const handleOpenCreate = () => {
@@ -452,67 +539,35 @@ export default function EmployeeClient({
         </div>
       </div>
 
-      {/* FILTER & SEARCH */}
-      <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 shadow-xs flex flex-col md:flex-row items-stretch md:items-center gap-3">
-        <div className="relative flex-1">
+      {/* Master Data Controls: 3 Views (Active default), Dynamic Filtering, Sorting */}
+      <div className="space-y-3">
+        <div className="relative">
           <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
           <input
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search by name, employee code, designation, territory..."
-            className="w-full pl-9 pr-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-rose-500"
+            placeholder="Search employees by name, code, designation, department, territory..."
+            className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-xs"
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={departmentFilter}
-            onChange={(e) => setDepartmentFilter(e.target.value)}
-            className="text-xs py-2 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 focus:outline-none"
-          >
-            <option value="ALL">All Departments</option>
-            {departmentOptions.length > 0 ? (
-              departmentOptions.map((dept) => (
-                <option key={dept.id} value={dept.value}>
-                  {dept.label}
-                </option>
-              ))
-            ) : (
-              <>
-                <option value="Field Sales">Field Sales</option>
-                <option value="Key Accounts">Key Accounts</option>
-                <option value="Trade Marketing">Trade Marketing</option>
-                <option value="Logistics & Supply">Logistics & Supply</option>
-              </>
-            )}
-          </select>
-
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="text-xs py-2 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 focus:outline-none"
-          >
-            <option value="ALL">All Statuses</option>
-            <option value="ACTIVE">Active</option>
-            <option value="VACANT">Vacant Position</option>
-            <option value="ON_LEAVE">On Leave</option>
-            <option value="INACTIVE">Inactive</option>
-          </select>
-
-          {(searchTerm || departmentFilter !== "ALL" || statusFilter !== "ALL") && (
-            <button
-              onClick={() => {
-                setSearchTerm("");
-                setDepartmentFilter("ALL");
-                setStatusFilter("ALL");
-              }}
-              className="text-xs px-2.5 py-2 text-slate-500 hover:text-slate-800"
-            >
-              Reset
-            </button>
-          )}
-        </div>
+        <MasterDataControls
+          activeView={activeView}
+          onViewChange={setActiveView}
+          viewCounts={viewCounts}
+          sortOptions={employeeSortOptions}
+          currentSort={currentSort}
+          onSortChange={setCurrentSort}
+          onResetSort={() => setCurrentSort({ field: "name", direction: "asc" })}
+          filterGroups={employeeFilterGroups}
+          activeFilters={activeFilters}
+          onApplyFilters={setActiveFilters}
+          onClearFilters={() => setActiveFilters({})}
+          onRemoveFilterChip={handleRemoveFilterChip}
+          totalMatchingCount={filteredEmployees.length}
+          totalRecordsCount={employees.length}
+        />
       </div>
 
       {/* VIEW 1: DIRECTORY TABLE */}
@@ -522,13 +577,13 @@ export default function EmployeeClient({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-                  <th className="px-4 py-3">Code & Name</th>
-                  <th className="px-4 py-3">Designation & Dept</th>
-                  <th className="px-4 py-3">Reporting Manager</th>
+                  <SortableTh columnKey="name" label="Code & Name" currentSort={currentSort} onSort={setCurrentSort} />
+                  <SortableTh columnKey="designation" label="Designation & Dept" currentSort={currentSort} onSort={setCurrentSort} />
+                  <SortableTh columnKey="managerId" label="Reporting Manager" currentSort={currentSort} onSort={setCurrentSort} />
                   <th className="px-4 py-3">Direct Reports</th>
-                  <th className="px-4 py-3">Territory</th>
+                  <SortableTh columnKey="territoryName" label="Territory" currentSort={currentSort} onSort={setCurrentSort} />
                   <DynamicTableHeaders fields={fieldDefinitions} />
-                  <th className="px-4 py-3">Status</th>
+                  <SortableTh columnKey="status" label="Status" currentSort={currentSort} onSort={setCurrentSort} />
                   <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>

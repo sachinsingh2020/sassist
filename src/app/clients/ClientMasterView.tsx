@@ -42,6 +42,13 @@ import DynamicFormRenderer, {
 } from "@/components/custom-fields/DynamicFormRenderer";
 import ExportButton from "@/components/ExportButton";
 import RefreshButton from "@/components/RefreshButton";
+import MasterDataControls, {
+  SortableTh,
+  filterAndSortDataset,
+  MasterViewType,
+  SortConfig,
+  FilterGroupConfig,
+} from "@/components/MasterDataControls";
 import {
   DynamicTableHeaders,
   DynamicTableRowCells,
@@ -71,9 +78,11 @@ export default function ClientMasterView({
   const [clients, setClients] = useState(initialClients);
   const [stats, setStats] = useState(initialStats);
   const [searchTerm, setSearchTerm] = useState("");
-  const [typeFilter, setTypeFilter] = useState("ALL");
-  const [stageFilter, setStageFilter] = useState("ALL");
-  const [ownerFilter, setOwnerFilter] = useState("ALL");
+
+  // Master Views (ACTIVE is ALWAYS default on page open)
+  const [activeView, setActiveView] = useState<MasterViewType>("ACTIVE");
+  const [currentSort, setCurrentSort] = useState<SortConfig>({ field: "businessName", direction: "asc" });
+  const [activeFilters, setActiveFilters] = useState<Record<string, any>>({});
 
   // Modals
   const [formModalOpen, setFormModalOpen] = useState(false);
@@ -114,24 +123,98 @@ export default function ClientMasterView({
   const [isSaving, startSavingTransition] = useTransition();
   const [gpsLoading, setGpsLoading] = useState(false);
 
-  // Filtered Client List
-  const filteredClients = useMemo(() => {
-    return clients.filter((c) => {
-      const matchSearch =
-        searchTerm === "" ||
-        c.businessName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        c.contactName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        c.clientCode.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        c.phone.includes(searchTerm) ||
-        (c.email && c.email.toLowerCase().includes(searchTerm.toLowerCase()));
+  // Dynamic Filter Configuration for Client Master
+  const clientFilterGroups: FilterGroupConfig[] = useMemo(() => [
+    {
+      key: "clientType",
+      label: "Client Type",
+      type: "multi-select",
+      options: [
+        { label: "Lead", value: "LEAD" },
+        { label: "Prospect", value: "PROSPECT" },
+        { label: "Customer", value: "CUSTOMER" },
+        { label: "Distributor", value: "DISTRIBUTOR" },
+        { label: "Dealer", value: "DEALER" },
+        { label: "Retailer", value: "RETAILER" },
+      ],
+    },
+    {
+      key: "ownerId",
+      label: "Account Owner",
+      type: "select",
+      options: employees.map((emp) => ({ label: `${emp.name} (${emp.empCode})`, value: emp.id })),
+    },
+    {
+      key: "stage",
+      label: "Pipeline Stage",
+      type: "select",
+      options: [
+        { label: "New", value: "NEW" },
+        { label: "Contacted", value: "CONTACTED" },
+        { label: "Qualified", value: "QUALIFIED" },
+        { label: "Proposal", value: "PROPOSAL" },
+        { label: "Won / Closed", value: "WON" },
+        { label: "Lost", value: "LOST" },
+      ],
+    },
+    {
+      key: "status",
+      label: "Account Status",
+      type: "select",
+      options: [
+        { label: "Active", value: "ACTIVE" },
+        { label: "Inactive", value: "INACTIVE" },
+        { label: "Blocked", value: "BLOCKED" },
+      ],
+    },
+    {
+      key: "createdAt",
+      label: "Created Date",
+      type: "date-range",
+    },
+    {
+      key: "updatedAt",
+      label: "Modified Date",
+      type: "date-range",
+    },
+  ], [employees]);
 
-      const matchType = typeFilter === "ALL" || c.clientType === typeFilter;
-      const matchStage = stageFilter === "ALL" || c.stage === stageFilter;
-      const matchOwner = ownerFilter === "ALL" || c.ownerId === ownerFilter;
+  // Master Sorting Configuration
+  const clientSortOptions = [
+    { field: "businessName", label: "Business Name" },
+    { field: "clientCode", label: "Client ID / Code" },
+    { field: "contactName", label: "Contact Person" },
+    { field: "clientType", label: "Client Type" },
+    { field: "stage", label: "Stage" },
+    { field: "status", label: "Status" },
+    { field: "createdAt", label: "Created Date" },
+    { field: "updatedAt", label: "Modified Date" },
+  ];
 
-      return matchSearch && matchType && matchStage && matchOwner;
+  // Filtering & Sorting across complete dataset
+  const { filteredRecords: filteredClients, counts: viewCounts } = useMemo(() => {
+    return filterAndSortDataset({
+      records: clients,
+      activeView,
+      searchQuery: searchTerm,
+      searchFields: ["businessName", "contactName", "clientCode", "phone", "email"],
+      activeFilters,
+      currentSort,
     });
-  }, [clients, searchTerm, typeFilter, stageFilter, ownerFilter]);
+  }, [clients, activeView, searchTerm, activeFilters, currentSort]);
+
+  const handleRemoveFilterChip = (groupKey: string, valToRemove?: string) => {
+    setActiveFilters((prev) => {
+      const next = { ...prev };
+      if (valToRemove && Array.isArray(next[groupKey])) {
+        next[groupKey] = next[groupKey].filter((v: string) => v !== valToRemove);
+        if (next[groupKey].length === 0) delete next[groupKey];
+      } else {
+        delete next[groupKey];
+      }
+      return next;
+    });
+  };
 
   // Open Create Modal
   const handleOpenCreate = () => {
@@ -381,75 +464,35 @@ export default function ClientMasterView({
         </div>
       </div>
 
-      {/* FILTER & SEARCH */}
-      <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 shadow-xs flex flex-col md:flex-row items-stretch md:items-center gap-3">
-        <div className="relative flex-1">
+      {/* Master Data Controls: 3 Views (Active default), Dynamic Filtering, Sorting */}
+      <div className="space-y-3">
+        <div className="relative">
           <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
           <input
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Search by business name, contact person, client code, phone, or email..."
-            className="w-full pl-9 pr-3 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 focus:outline-none focus:ring-2 focus:ring-rose-500"
+            className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-xs"
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Client Type Filter */}
-          <select
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
-            className="text-xs py-2 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 focus:outline-none"
-          >
-            <option value="ALL">All Account Types</option>
-            <option value="LEAD">Leads</option>
-            <option value="PROSPECT">Prospects</option>
-            <option value="CUSTOMER">Customers</option>
-          </select>
-
-          {/* Stage Filter */}
-          <select
-            value={stageFilter}
-            onChange={(e) => setStageFilter(e.target.value)}
-            className="text-xs py-2 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 focus:outline-none"
-          >
-            <option value="ALL">All Stages</option>
-            <option value="NEW">New</option>
-            <option value="CONTACTED">Contacted</option>
-            <option value="QUALIFIED">Qualified</option>
-            <option value="PROPOSAL">Proposal</option>
-            <option value="WON">Won / Closed</option>
-            <option value="LOST">Lost</option>
-          </select>
-
-          {/* Owner Filter */}
-          <select
-            value={ownerFilter}
-            onChange={(e) => setOwnerFilter(e.target.value)}
-            className="text-xs py-2 px-3 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 focus:outline-none max-w-[160px]"
-          >
-            <option value="ALL">All Owners</option>
-            {employees.map((emp) => (
-              <option key={emp.id} value={emp.id}>
-                {emp.name}
-              </option>
-            ))}
-          </select>
-
-          {(searchTerm || typeFilter !== "ALL" || stageFilter !== "ALL" || ownerFilter !== "ALL") && (
-            <button
-              onClick={() => {
-                setSearchTerm("");
-                setTypeFilter("ALL");
-                setStageFilter("ALL");
-                setOwnerFilter("ALL");
-              }}
-              className="text-xs px-2.5 py-2 text-slate-500 hover:text-slate-800"
-            >
-              Reset
-            </button>
-          )}
-        </div>
+        <MasterDataControls
+          activeView={activeView}
+          onViewChange={setActiveView}
+          viewCounts={viewCounts}
+          sortOptions={clientSortOptions}
+          currentSort={currentSort}
+          onSortChange={setCurrentSort}
+          onResetSort={() => setCurrentSort({ field: "businessName", direction: "asc" })}
+          filterGroups={clientFilterGroups}
+          activeFilters={activeFilters}
+          onApplyFilters={setActiveFilters}
+          onClearFilters={() => setActiveFilters({})}
+          onRemoveFilterChip={handleRemoveFilterChip}
+          totalMatchingCount={filteredClients.length}
+          totalRecordsCount={clients.length}
+        />
       </div>
 
       {/* Main Clients Table */}
@@ -458,14 +501,14 @@ export default function ClientMasterView({
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-                <th className="px-4 py-3">Code & Business</th>
-                <th className="px-4 py-3">Type</th>
-                <th className="px-4 py-3">Contact & Phone</th>
+                <SortableTh columnKey="businessName" label="Code & Business" currentSort={currentSort} onSort={setCurrentSort} />
+                <SortableTh columnKey="clientType" label="Type" currentSort={currentSort} onSort={setCurrentSort} />
+                <SortableTh columnKey="contactName" label="Contact & Phone" currentSort={currentSort} onSort={setCurrentSort} />
                 <th className="px-4 py-3">Associated Address</th>
-                <th className="px-4 py-3">Owner & Shared Team</th>
+                <SortableTh columnKey="ownerId" label="Owner & Shared Team" currentSort={currentSort} onSort={setCurrentSort} />
                 <th className="px-4 py-3">Geotag (GPS)</th>
                 <DynamicTableHeaders fields={fieldDefinitions} />
-                <th className="px-4 py-3">Stage</th>
+                <SortableTh columnKey="stage" label="Stage" currentSort={currentSort} onSort={setCurrentSort} />
                 <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
