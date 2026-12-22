@@ -83,6 +83,7 @@ model User {
   phone        String?
   role         Role      @default(SALES_REP)
   isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
   customFields Json?     @default("{}")
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
@@ -876,5 +877,32 @@ model PicklistOption {
 
   @@index([category])
   @@index([isActive])
+}
+
+model ColumnSettingRule {
+  id             String   @id @default(uuid())
+  panelKey       String   // e.g. EMPLOYEE_MASTER, CLIENT_MASTER, PRODUCT_MASTER
+  scope          String   // GLOBAL, DESIGNATION, USER
+  targetKey      String   // "GLOBAL" for global, designation name, or userId/employeeId
+  targetLabel    String?  // Human readable label e.g. "Area Sales Manager" or "Rajesh Sharma"
+  visibleColumns Json     // string[] of column keys
+  updatedBy      String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([panelKey, scope, targetKey])
+  @@index([panelKey, scope])
+}
+
+model UserColumnPreference {
+  id             String   @id @default(uuid())
+  userId         String
+  panelKey       String   // e.g. EMPLOYEE_MASTER
+  visibleColumns Json     // string[] of column keys
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([userId, panelKey])
+  @@index([userId])
 }
 

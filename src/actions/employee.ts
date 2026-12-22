@@ -81,21 +81,107 @@ export async function getEmployees(params?: {
         where: { status: "ACTIVE" },
         include: { toEmployee: { select: { id: true, name: true, empCode: true } } },
       },
+      user: {
+        select: { id: true, isActive: true, lastLoginAt: true, role: true },
+      },
     },
     orderBy: { createdAt: "desc" },
   });
 }
 
 export async function getEmployeeStats() {
-  const [total, active, onLeave, vacant, departments] = await Promise.all([
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+  const [
+    total,
+    active,
+    onLeave,
+    vacant,
+    deactivated,
+    departments,
+    activeEmployeesList,
+    todayVisits,
+    todayApprovedLeaves,
+  ] = await Promise.all([
     prisma.employee.count(),
     prisma.employee.count({ where: { status: "ACTIVE" } }),
     prisma.employee.count({ where: { status: "ON_LEAVE" } }),
     prisma.employee.count({ where: { status: "VACANT" } }),
+    prisma.employee.count({ where: { status: { in: ["INACTIVE", "DEACTIVATED"] } } }),
     prisma.employee.groupBy({ by: ["department"] }).then((d) => d.length),
+    prisma.employee.findMany({
+      where: { status: "ACTIVE" },
+      select: {
+        id: true,
+        userId: true,
+        designation: true,
+        department: true,
+        user: { select: { id: true, lastLoginAt: true, role: true } },
+      },
+    }),
+    prisma.visit.findMany({
+      where: { checkIn: { gte: startOfToday } },
+      select: { repId: true },
+    }),
+    prisma.approvalRequest.findMany({
+      where: {
+        approvalType: "LEAVE_ATTENDANCE_APPROVAL",
+        status: "APPROVED",
+        createdAt: { gte: startOfToday },
+      },
+      select: { entityId: true },
+    }),
   ]);
 
-  return { total, active, onLeave, vacant, departments };
+  const presentUserIds = new Set(todayVisits.map((v) => v.repId));
+  const approvedLeaveEmpIds = new Set(todayApprovedLeaves.map((l) => l.entityId));
+
+  let mgmtNotMarked = 0;
+  let presentCount = 0;
+  let nlyCount = 0;
+  let absentCount = 0;
+
+  activeEmployeesList.forEach((emp) => {
+    const isMgmt =
+      emp.user?.role === "SUPER_ADMIN" ||
+      /director|admin|head|manager|exec/i.test(emp.designation || "") ||
+      /management|executive/i.test(emp.department || "");
+
+    const hasMarkedAttendance = emp.userId ? presentUserIds.has(emp.userId) : false;
+    const isOnLeaveToday = approvedLeaveEmpIds.has(emp.id);
+    const hasLoggedInToday = emp.user?.lastLoginAt ? new Date(emp.user.lastLoginAt) >= startOfToday : false;
+
+    if (hasMarkedAttendance) {
+      presentCount++;
+    } else if (isMgmt && !isOnLeaveToday) {
+      mgmtNotMarked++;
+    } else if (!isOnLeaveToday) {
+      absentCount++;
+    }
+
+    if (!hasLoggedInToday) {
+      nlyCount++;
+    }
+  });
+
+  const leaveCount = onLeave + approvedLeaveEmpIds.size;
+
+  return {
+    total,
+    active,
+    onLeave,
+    vacant,
+    deactivated,
+    departments,
+    attendance: {
+      mgmt: mgmtNotMarked,
+      present: presentCount,
+      absent: absentCount,
+      leave: leaveCount,
+      nly: nlyCount,
+    },
+  };
 }
 
 export async function getEmployeeById(id: string) {

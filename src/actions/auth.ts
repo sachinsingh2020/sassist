@@ -348,6 +348,12 @@ export async function loginWithCredentials(identifier: string, passwordPlain: st
       return { success: false, error: "Invalid credentials: Password does not match." };
     }
 
+    // Record last login timestamp
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { lastLoginAt: new Date() },
+    });
+
     // Set auth cookie
     const cookieStore = await cookies();
     cookieStore.set("sassist_user_id", user.id, {
@@ -382,6 +388,11 @@ export async function switchActiveUser(userId: string) {
     if (!user) {
       return { success: false, error: "User not found." };
     }
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { lastLoginAt: new Date() },
+    });
 
     const cookieStore = await cookies();
     cookieStore.set("sassist_user_id", user.id, {

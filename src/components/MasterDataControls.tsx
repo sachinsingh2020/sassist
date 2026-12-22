@@ -73,11 +73,15 @@ export interface MasterDataControlsProps {
   // Counts
   totalMatchingCount: number;
   totalRecordsCount: number;
+
+  // Layout & Extra Controls
+  inlineFilterPanel?: boolean;
+  extraToolbarControls?: React.ReactNode;
 }
 
 /**
  * Top Toolbar containing the 3 Views (Active, Deactivated, Recycle Bin),
- * Search Bar, Sort button & Dropdown, and Filter button & Slide-over Drawer.
+ * Search Bar, Sort button & Dropdown, and Filter button & Inline/Drawer Panel.
  */
 export default function MasterDataControls({
   activeView,
@@ -99,6 +103,8 @@ export default function MasterDataControls({
   onRemoveFilterChip,
   totalMatchingCount,
   totalRecordsCount,
+  inlineFilterPanel = false,
+  extraToolbarControls,
 }: MasterDataControlsProps) {
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false);
   const [sortDropdownOpen, setSortDropdownOpen] = useState(false);
@@ -117,8 +123,12 @@ export default function MasterDataControls({
     if (onClearAllFilters) onClearAllFilters();
   };
 
-  // Sync draft filters when drawer opens
+  // Sync draft filters when drawer/inline panel opens
   const handleOpenDrawer = () => {
+    if (inlineFilterPanel && filterDrawerOpen) {
+      setFilterDrawerOpen(false);
+      return;
+    }
     setDraftFilters({ ...activeFilters });
     setFilterDrawerOpen(true);
   };
@@ -253,12 +263,12 @@ export default function MasterDataControls({
 
         {/* 2. Controls: Filter Button & Sorting Dropdown */}
         <div className="flex items-center gap-2 flex-wrap">
-          {/* Filter Drawer Trigger */}
+          {/* Filter Trigger */}
           <button
             type="button"
             onClick={handleOpenDrawer}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border transition ${
-              activeFilterCount > 0
+              activeFilterCount > 0 || (inlineFilterPanel && filterDrawerOpen)
                 ? "bg-indigo-50 dark:bg-indigo-950/40 border-indigo-300 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300"
                 : "bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/50"
             }`}
@@ -270,7 +280,12 @@ export default function MasterDataControls({
                 {activeFilterCount}
               </span>
             )}
+            {inlineFilterPanel && (
+              <ChevronDown className={`w-3 h-3 text-slate-400 transition-transform ${filterDrawerOpen ? "rotate-180" : ""}`} />
+            )}
           </button>
+
+          {extraToolbarControls}
 
           {/* Sort Dropdown */}
           <div className="relative">
@@ -470,8 +485,187 @@ export default function MasterDataControls({
         </div>
       )}
 
-      {/* 4. Advanced Group-Wise Filter Drawer */}
-      {filterDrawerOpen && (
+      {/* 4A. Inline Collapsible Filter Panel (when inlineFilterPanel = true) */}
+      {inlineFilterPanel && filterDrawerOpen && (
+        <div className="rounded-2xl border border-indigo-200 dark:border-indigo-900/60 bg-white dark:bg-slate-900 p-4 shadow-sm space-y-4 animate-in fade-in slide-in-from-top-2 duration-150">
+          <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-800">
+            <div className="flex items-center gap-2">
+              <SlidersHorizontal className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+              <h3 className="text-xs font-bold text-slate-900 dark:text-slate-100 uppercase tracking-wider">
+                Inline Master Filters
+              </h3>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleDrawerClearAll}
+                className="text-xs font-semibold text-rose-600 hover:text-rose-700 px-2.5 py-1 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/30"
+              >
+                Clear All
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilterDrawerOpen(false)}
+                className="px-3 py-1 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleApply}
+                className="px-3.5 py-1 text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg shadow-xs"
+              >
+                Apply Filters
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            {filterGroups.map((group) => {
+              if (group.type === "multi-select" && group.options) {
+                const selectedVals = draftFilters[group.key] || [];
+                return (
+                  <div key={group.key} className="space-y-1.5 bg-slate-50/70 dark:bg-slate-950/40 p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800">
+                    <div className="flex items-center justify-between">
+                      <label className="text-[11px] font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
+                        {group.label}
+                      </label>
+                      <div className="flex items-center gap-1.5 text-[10px]">
+                        <button
+                          type="button"
+                          onClick={() => handleSelectAllInGroup(group.key, group.options!)}
+                          className="text-indigo-600 dark:text-indigo-400 hover:underline"
+                        >
+                          All
+                        </button>
+                        <span className="text-slate-300">|</span>
+                        <button
+                          type="button"
+                          onClick={() => handleClearGroup(group.key)}
+                          className="text-slate-500 hover:underline"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-1 max-h-28 overflow-y-auto">
+                      {group.options.map((opt) => {
+                        const isChecked = selectedVals.includes(opt.value);
+                        return (
+                          <label
+                            key={opt.value}
+                            className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[11px] cursor-pointer transition select-none ${
+                              isChecked
+                                ? "bg-indigo-100 dark:bg-indigo-950/60 border-indigo-300 dark:border-indigo-700 text-indigo-900 dark:text-indigo-200 font-semibold"
+                                : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300"
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => handleToggleMultiSelect(group.key, opt.value)}
+                              className="rounded text-indigo-600 focus:ring-indigo-500 h-3 w-3"
+                            />
+                            <span className="truncate max-w-[140px]">{opt.label}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              }
+
+              if (group.type === "select" && group.options) {
+                return (
+                  <div key={group.key} className="space-y-1.5 bg-slate-50/70 dark:bg-slate-950/40 p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800">
+                    <label className="text-[11px] font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider block">
+                      {group.label}
+                    </label>
+                    <select
+                      value={draftFilters[group.key] || "ALL"}
+                      onChange={(e) =>
+                        setDraftFilters({
+                          ...draftFilters,
+                          [group.key]: e.target.value === "ALL" ? undefined : e.target.value,
+                        })
+                      }
+                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    >
+                      <option value="ALL">All {group.label}s</option>
+                      {group.options.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                );
+              }
+
+              if (group.type === "date-range") {
+                const currentRange = draftFilters[group.key] || { from: "", to: "" };
+                return (
+                  <div key={group.key} className="space-y-1.5 bg-slate-50/70 dark:bg-slate-950/40 p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800">
+                    <label className="text-[11px] font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider block">
+                      {group.label}
+                    </label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <input
+                        type="date"
+                        value={currentRange.from || ""}
+                        onChange={(e) =>
+                          setDraftFilters({
+                            ...draftFilters,
+                            [group.key]: { ...currentRange, from: e.target.value },
+                          })
+                        }
+                        title="From Date"
+                        className="w-full px-2 py-1 text-[11px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                      />
+                      <input
+                        type="date"
+                        value={currentRange.to || ""}
+                        onChange={(e) =>
+                          setDraftFilters({
+                            ...draftFilters,
+                            [group.key]: { ...currentRange, to: e.target.value },
+                          })
+                        }
+                        title="To Date"
+                        className="w-full px-2 py-1 text-[11px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                      />
+                    </div>
+                  </div>
+                );
+              }
+
+              if (group.type === "text") {
+                return (
+                  <div key={group.key} className="space-y-1.5 bg-slate-50/70 dark:bg-slate-950/40 p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800">
+                    <label className="text-[11px] font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider block">
+                      {group.label}
+                    </label>
+                    <input
+                      type="text"
+                      value={draftFilters[group.key] || ""}
+                      onChange={(e) =>
+                        setDraftFilters({ ...draftFilters, [group.key]: e.target.value })
+                      }
+                      placeholder={group.placeholder || `Search ${group.label}...`}
+                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                );
+              }
+
+              return null;
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* 4B. Advanced Group-Wise Filter Drawer (when inlineFilterPanel = false) */}
+      {!inlineFilterPanel && filterDrawerOpen && (
         <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
           <div className="w-full max-w-md bg-white dark:bg-slate-900 h-full shadow-2xl flex flex-col border-l border-slate-200 dark:border-slate-800 animate-in slide-in-from-right duration-200">
             {/* Drawer Header */}
@@ -771,7 +965,13 @@ export function filterAndSortDataset<T extends Record<string, any>>({
     else activeCount++;
   });
 
-  // Step 1: Filter by current view
+  // Check if an explicit status filter is requesting inactive/deactivated records
+  const statusFilterVal = activeFilters?.status;
+  const hasExplicitStatusFilter =
+    (typeof statusFilterVal === "string" && statusFilterVal !== "ALL" && statusFilterVal.trim() !== "") ||
+    (Array.isArray(statusFilterVal) && statusFilterVal.length > 0);
+
+  // Step 1: Filter by current view (respecting explicit status filter override)
   let step1 = records.filter((r) => {
     const isDeleted = r.isDeleted === true || r.status === "DELETED";
     const isDeactivated =
@@ -781,6 +981,7 @@ export function filterAndSortDataset<T extends Record<string, any>>({
       r.isActive === false;
 
     if (activeView === "RECYCLE_BIN") return isDeleted;
+    if (hasExplicitStatusFilter && !isDeleted) return true;
     if (activeView === "DEACTIVATED") return !isDeleted && isDeactivated;
     return !isDeleted && !isDeactivated;
   });
@@ -810,10 +1011,20 @@ export function filterAndSortDataset<T extends Record<string, any>>({
         }
       }
 
-      // Single select: Record matches if r[filterKey] === filterVal
+      // Single select or text: Record matches if r[filterKey] matches filterVal
       else if (typeof filterVal === "string" && filterVal !== "ALL" && filterVal.trim() !== "") {
+        const target = filterVal.toLowerCase().trim();
         const recordVal = String(r[filterKey] || "").toLowerCase();
-        if (recordVal !== filterVal.toLowerCase()) {
+        if (filterKey === "status" && (target === "inactive" || target === "deactivated")) {
+          const isInactiveMatch =
+            recordVal === "inactive" ||
+            recordVal === "deactivated" ||
+            recordVal === "discontinued" ||
+            r.isActive === false;
+          if (!isInactiveMatch) return false;
+        } else if (filterKey === "territoryName" || filterKey === "pincode" || filterKey === "townLocality") {
+          if (!recordVal.includes(target)) return false;
+        } else if (recordVal !== target) {
           return false;
         }
       }
