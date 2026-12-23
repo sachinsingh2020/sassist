@@ -1,11 +1,17 @@
+import { Metadata } from "next";
 import { getEmployees, getEmployeeStats } from "@/actions/employee";
 import { getActiveFieldDefinitions } from "@/actions/masters";
 import { getPicklistOptions } from "@/actions/picklists";
 import { getEffectiveColumnsForCurrentUser } from "@/actions/columnSettings";
 import { getEffectiveMasterRightsForCurrentUser } from "@/actions/masterRights";
+import { getEmployeeFieldConfigs } from "@/actions/fieldConfig";
 import EmployeeClient from "./EmployeeClient";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Employee Master | SAssist CRM",
+};
 
 export default async function EmployeesPage() {
   const [
@@ -16,8 +22,8 @@ export default async function EmployeesPage() {
     departmentOptions,
     territoryOptions,
     panelColumnConfig,
-    reportColumnConfig,
     masterRights,
+    employeeFieldConfigs,
   ] = await Promise.all([
     getEmployees(),
     getEmployeeStats(),
@@ -26,8 +32,8 @@ export default async function EmployeesPage() {
     getPicklistOptions("DEPARTMENT"),
     getPicklistOptions("TERRITORY_ZONE"),
     getEffectiveColumnsForCurrentUser("EMPLOYEE_MASTER"),
-    getEffectiveColumnsForCurrentUser("EMPLOYEE_REPORT"),
     getEffectiveMasterRightsForCurrentUser(),
+    getEmployeeFieldConfigs(),
   ]);
 
   return (
@@ -39,9 +45,9 @@ export default async function EmployeesPage() {
       departmentOptions={JSON.parse(JSON.stringify(departmentOptions))}
       territoryOptions={JSON.parse(JSON.stringify(territoryOptions))}
       initialColumnConfigs={panelColumnConfig.columnConfigs}
-      initialReportColumnConfigs={reportColumnConfig.columnConfigs}
       catalogColumns={panelColumnConfig.catalogColumns}
       masterRights={masterRights}
+      employeeFieldConfigs={employeeFieldConfigs}
     />
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Papa from "papaparse";
 import {
   UploadCloud,
   FileSpreadsheet,
@@ -533,18 +534,45 @@ export default function ImportsClient({
                   : "bg-rose-950/30 border-rose-500/50 text-rose-200"
               }`}
             >
-              <div className="flex items-center gap-3">
-                {importResponse.success ? (
-                  <CheckCircle2 className="h-6 w-6 text-emerald-400" />
-                ) : (
-                  <AlertTriangle className="h-6 w-6 text-rose-400" />
-                )}
-                <div>
-                  <div className="font-bold text-sm text-white">{importResponse.message}</div>
-                  <div className="text-xs opacity-80 mt-0.5">
-                    Job ID: {importResponse.importJobId} • Successfully saved to PostgreSQL database
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  {importResponse.success ? (
+                    <CheckCircle2 className="h-6 w-6 text-emerald-400" />
+                  ) : (
+                    <AlertTriangle className="h-6 w-6 text-rose-400" />
+                  )}
+                  <div>
+                    <div className="font-bold text-sm text-white">{importResponse.message}</div>
+                    <div className="text-xs opacity-80 mt-0.5">
+                      Total: {importResponse.totalRecords} • Imported: {importResponse.successCount} • Rejected: {importResponse.failureCount}
+                    </div>
                   </div>
                 </div>
+                {importResponse.errorReport && importResponse.errorReport.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const failed = importResponse.errorReport.map((err: any) => ({
+                        ...(err.sample || {}),
+                        "Error Reason": err.error,
+                      }));
+                      const csv = Papa.unparse(failed);
+                      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement("a");
+                      a.href = url;
+                      a.download = `${selectedModule.toLowerCase()}_import_errors.csv`;
+                      document.body.appendChild(a);
+                      a.click();
+                      document.body.removeChild(a);
+                      URL.revokeObjectURL(url);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold"
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    Download Error File ({importResponse.errorReport.length})
+                  </button>
+                )}
               </div>
             </div>
           )}

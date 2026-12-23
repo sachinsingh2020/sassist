@@ -36,7 +36,6 @@ export default function ColumnSettingsClient({
   dynamicCatalogs,
 }: ColumnSettingsClientProps) {
   const [rules, setRules] = useState(initialRules);
-  const [viewTypeFilter, setViewTypeFilter] = useState<"PANEL" | "REPORT">("PANEL");
   const [selectedPanelKey, setSelectedPanelKey] = useState("EMPLOYEE_MASTER");
   const [scope, setScope] = useState<"GLOBAL" | "DESIGNATION" | "USER">("GLOBAL");
   const [targetKey, setTargetKey] = useState("GLOBAL");
@@ -63,10 +62,7 @@ export default function ColumnSettingsClient({
   const [statusMsg, setStatusMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [isPending, startTransition] = useTransition();
 
-  const availablePanels = useMemo(
-    () => PANEL_COLUMN_CATALOG.filter((p) => p.viewType === viewTypeFilter),
-    [viewTypeFilter]
-  );
+  const availablePanels = PANEL_COLUMN_CATALOG;
 
   const currentPanel = useMemo(
     () => PANEL_COLUMN_CATALOG.find((p) => p.panelKey === selectedPanelKey) || PANEL_COLUMN_CATALOG[0],
@@ -117,15 +113,6 @@ export default function ColumnSettingsClient({
       (r) => r.panelKey === pKey && r.scope === sc && r.targetKey === tKey
     );
     setColumnConfigs(normalizeColumnConfigs(getCatalogForPanel(pKey), existing?.visibleColumns));
-  };
-
-  const handleViewTypeChange = (vt: "PANEL" | "REPORT") => {
-    setViewTypeFilter(vt);
-    const firstPanel = PANEL_COLUMN_CATALOG.find((p) => p.viewType === vt);
-    if (firstPanel) {
-      setSelectedPanelKey(firstPanel.panelKey);
-      loadRuleIntoEditor(firstPanel.panelKey, scope, targetKey);
-    }
   };
 
   const handlePanelChange = (pKey: string) => {
@@ -298,30 +285,16 @@ export default function ColumnSettingsClient({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Left: Dropdown Selectors + Column Order / Display Name Editor */}
         <div className="lg:col-span-8 rounded-2xl border border-[#E9E7E1] dark:border-[#32363E] bg-[#F7F6F2] dark:bg-[#26292E] p-4 space-y-4">
-          {/* Single-Choice Dropdowns */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          {/* Single-Choice Dropdowns (Unified View == Download) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-[#6B7280] dark:text-[#868E9A] mb-1">
-                1. Target View Type
-              </label>
-              <select
-                value={viewTypeFilter}
-                onChange={(e) => handleViewTypeChange(e.target.value as "PANEL" | "REPORT")}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-[#E9E7E1] dark:border-[#32363E] bg-[#F2F1ED] dark:bg-[#1E2024] text-[#2C3036] dark:text-[#D6D9DE]"
-              >
-                <option value="PANEL">Panel (UI Table)</option>
-                <option value="REPORT">Report (Export & Analytics)</option>
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-[#6B7280] dark:text-[#868E9A] mb-1">
-                2. Select {viewTypeFilter === "PANEL" ? "Panel" : "Report"}
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
+                1. Select Module (Unified Table & Export)
               </label>
               <select
                 value={selectedPanelKey}
                 onChange={(e) => handlePanelChange(e.target.value)}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-[#E9E7E1] dark:border-[#32363E] bg-[#F2F1ED] dark:bg-[#1E2024] text-[#2C3036] dark:text-[#D6D9DE]"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#181A1E] text-slate-900 dark:text-slate-100"
               >
                 {availablePanels.map((p) => (
                   <option key={p.panelKey} value={p.panelKey}>
@@ -332,13 +305,13 @@ export default function ColumnSettingsClient({
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-[#6B7280] dark:text-[#868E9A] mb-1">
-                3. Select Scope
+              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
+                2. Select Scope
               </label>
               <select
                 value={scope}
                 onChange={(e) => handleScopeChange(e.target.value as "GLOBAL" | "DESIGNATION" | "USER")}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-[#E9E7E1] dark:border-[#32363E] bg-[#F2F1ED] dark:bg-[#1E2024] text-[#2C3036] dark:text-[#D6D9DE]"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#181A1E] text-slate-900 dark:text-slate-100"
               >
                 <option value="GLOBAL">Global (All Employees)</option>
                 <option value="DESIGNATION">Designation-wise</option>

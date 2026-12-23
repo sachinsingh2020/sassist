@@ -930,3 +930,21 @@ model MasterAccessRight {
   @@index([scope])
 }
 
+model EmployeeFieldSetting {
+  id               String   @id @default(uuid())
+  module           String   @default("EMPLOYEE")
+  fieldKey         String
+  label            String
+  category         String   @default("CORE") // CORE, DEFAULT, AUDIT, CUSTOM
+  validationType   String   @default("DEFAULT") // DEFAULT, EMAIL, GMAIL, PHONE, NUMBER
+  maxLength        Int?
+  showInCreateForm Boolean  @default(true)
+  requiredOnCreate Boolean  @default(false)
+  formFieldOrder   Int      @default(0)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([module, fieldKey])
+  @@index([module])
+}
+

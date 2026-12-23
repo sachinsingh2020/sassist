@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import {
   Users,
   Plus,
@@ -33,7 +34,12 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   RotateCcw,
+  UploadCloud,
+  GripVertical,
 } from "lucide-react";
+import EmployeeBulkImportModal from "@/components/EmployeeBulkImportModal";
+import type { EmployeeFieldConfigDTO } from "@/lib/employeeFieldRegistry";
+import { validateFieldValue } from "@/lib/employeeFieldRegistry";
 import { useAuth } from "@/components/AuthProvider";
 import {
   createEmployee,
@@ -89,15 +95,17 @@ interface EmployeeClientProps {
       leave: number;
       nly: number;
     };
+    presentUserIds?: string[];
+    approvedLeaveEmpIds?: string[];
   };
   fieldDefinitions?: FieldDefinitionDTO[];
   designationOptions?: Array<{ id: string; label: string; value: string }>;
   departmentOptions?: Array<{ id: string; label: string; value: string }>;
   territoryOptions?: Array<{ id: string; label: string; value: string }>;
   initialColumnConfigs?: ColumnConfigItem[];
-  initialReportColumnConfigs?: ColumnConfigItem[];
   catalogColumns?: ColumnCatalogItem[];
   masterRights?: MasterRightsDTO;
+  employeeFieldConfigs?: EmployeeFieldConfigDTO[];
 }
 
 export default function EmployeeClient({
@@ -108,7 +116,6 @@ export default function EmployeeClient({
   departmentOptions = [],
   territoryOptions = [],
   initialColumnConfigs,
-  initialReportColumnConfigs,
   catalogColumns = [],
   masterRights = {
     canAddDepartment: false,
@@ -116,26 +123,23 @@ export default function EmployeeClient({
     canAddTerritory: false,
     canAddClientType: false,
   },
+  employeeFieldConfigs = [],
 }: EmployeeClientProps) {
-  const { canWrite } = useAuth();
+  const router = useRouter();
+  const { user: authUser, canWrite } = useAuth();
   const writable = canWrite("employees");
 
   const [designationList, setDesignationList] = useState<MasterOptionItem[]>(designationOptions);
   const [departmentList, setDepartmentList] = useState<MasterOptionItem[]>(departmentOptions);
   const [territoryList, setTerritoryList] = useState<MasterOptionItem[]>(territoryOptions);
+  const [importModalOpen, setImportModalOpen] = useState(false);
 
   const [columnConfigs, setColumnConfigs] = useState<ColumnConfigItem[]>(
     initialColumnConfigs && initialColumnConfigs.length > 0
       ? initialColumnConfigs
       : getDefaultColumnConfigs("EMPLOYEE_MASTER")
   );
-  const reportColumnConfigs = useMemo(
-    () =>
-      initialReportColumnConfigs && initialReportColumnConfigs.length > 0
-        ? initialReportColumnConfigs
-        : columnConfigs,
-    [initialReportColumnConfigs, columnConfigs]
-  );
+  const [dragColIdx, setDragColIdx] = useState<number | null>(null);
 
   const orderedVisibleColumns = useMemo(
     () => [...columnConfigs].filter((c) => c.visible).sort((a, b) => a.order - b.order),
@@ -151,10 +155,7 @@ export default function EmployeeClient({
   const [savingColumns, setSavingColumns] = useState(false);
   const [collapsedNodeIds, setCollapsedNodeIds] = useState<Set<string>>(new Set());
 
-  const handleToggleColumn = async (colKey: string) => {
-    const next = columnConfigs.map((c) =>
-      c.key === colKey ? { ...c, visible: !c.visible } : c
-    );
+  const persistColumnConfigs = async (next: ColumnConfigItem[]) => {
     setColumnConfigs(next);
     setSavingColumns(true);
     try {
@@ -164,6 +165,47 @@ export default function EmployeeClient({
     } finally {
       setSavingColumns(false);
     }
+  };
+
+  const handleToggleColumn = (colKey: string) => {
+    const next = columnConfigs.map((c) =>
+      c.key === colKey ? { ...c, visible: !c.visible } : c
+    );
+    persistColumnConfigs(next);
+  };
+
+  const handleColumnDisplayNameChange = (colKey: string, displayName: string) => {
+    const next = columnConfigs.map((c) =>
+      c.key === colKey ? { ...c, displayName } : c
+    );
+    persistColumnConfigs(next);
+  };
+
+  const handleColumnOrderChange = (colKey: string, newOrderRaw: string) => {
+    const newOrder = Math.max(1, Math.min(columnConfigs.length, Number(newOrderRaw) || 1));
+    const idx = columnConfigs.findIndex((c) => c.key === colKey);
+    if (idx === -1) return;
+    const copy = [...columnConfigs];
+    const [moved] = copy.splice(idx, 1);
+    copy.splice(newOrder - 1, 0, moved);
+    const reindexed = copy.map((item, i) => ({ ...item, order: i + 1 }));
+    persistColumnConfigs(reindexed);
+  };
+
+  const handleColDragOver = (e: React.DragEvent, idx: number) => {
+    e.preventDefault();
+    if (dragColIdx === null || dragColIdx === idx) return;
+    const copy = [...columnConfigs];
+    const [moved] = copy.splice(dragColIdx, 1);
+    copy.splice(idx, 0, moved);
+    const reindexed = copy.map((item, i) => ({ ...item, order: i + 1 }));
+    setColumnConfigs(reindexed);
+    setDragColIdx(idx);
+  };
+
+  const handleColDragEnd = () => {
+    setDragColIdx(null);
+    persistColumnConfigs(columnConfigs);
   };
 
   const handleResetColumns = async () => {
@@ -394,10 +436,31 @@ export default function EmployeeClient({
     }
   };
 
-  // Save Form Handler
+  // Save Form Handler (enforces Validation Type, Max Length & Required on Create)
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+
+    if (employeeFieldConfigs.length > 0) {
+      for (const cfg of employeeFieldConfigs) {
+        if (cfg.category === "AUDIT") continue;
+        if (!editingEmployee && !cfg.showInCreateForm) continue;
+        const val = cfg.fieldKey.startsWith("cf_")
+          ? customFields[cfg.fieldKey.slice(3)]
+          : (formState as any)[cfg.fieldKey];
+        const err = validateFieldValue(
+          val,
+          cfg.validationType,
+          cfg.maxLength,
+          cfg.label,
+          !editingEmployee ? cfg.requiredOnCreate : false
+        );
+        if (err) {
+          setFormError(err);
+          return;
+        }
+      }
+    }
 
     startSavingTransition(async () => {
       try {
@@ -565,10 +628,14 @@ export default function EmployeeClient({
   // Helper to resolve any column's display value for an employee (used in both Table & Export)
   const getEmployeeColumnValue = (emp: any, key: string): string => {
     switch (key) {
-      case "empCodeName":
-        return `${emp.empCode} - ${emp.name}`;
-      case "designationDept":
-        return `${emp.designation} (${emp.department})`;
+      case "empCode":
+        return emp.empCode || "—";
+      case "name":
+        return emp.name || "—";
+      case "designation":
+        return emp.designation || "—";
+      case "department":
+        return emp.department || "—";
       case "manager":
         return emp.manager ? `${emp.manager.name} (${emp.manager.empCode})` : "Executive Level (Top)";
       case "directReports":
@@ -613,37 +680,96 @@ export default function EmployeeClient({
     }
   };
 
-  // Export Sync: Strictly export filteredEmployees with Report's visible columns, order, and custom displayName headers
-  const exportData = useMemo(() => {
-    const activeReportCols = [...reportColumnConfigs]
-      .filter((c) => c.visible)
-      .sort((a, b) => a.order - b.order);
+  // Dynamic KPIs & Attendance Strip recalculated immediately from filteredEmployees
+  const { filteredKpis, filteredAttendance } = useMemo(() => {
+    const total = filteredEmployees.length;
+    const activeList = filteredEmployees.filter((e) => e.status === "ACTIVE");
+    const active = activeList.length;
+    const vacant = filteredEmployees.filter((e) => e.status === "VACANT").length;
+    const deactivated = filteredEmployees.filter(
+      (e) => e.status === "INACTIVE" || e.status === "DEACTIVATED"
+    ).length;
+    const onLeaveStatusCount = filteredEmployees.filter((e) => e.status === "ON_LEAVE").length;
 
+    const presentSet = new Set(stats.presentUserIds || []);
+    const leaveSet = new Set(stats.approvedLeaveEmpIds || []);
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+    let mgmt = 0;
+    let present = 0;
+    let absent = 0;
+    let nly = 0;
+    let approvedLeave = 0;
+
+    activeList.forEach((emp) => {
+      const isMgmt =
+        emp.user?.role === "SUPER_ADMIN" ||
+        /director|admin|head|manager|exec/i.test(emp.designation || "") ||
+        /management|executive/i.test(emp.department || "");
+      const hasMarked = emp.userId ? presentSet.has(emp.userId) : false;
+      const isOnLeave = leaveSet.has(emp.id);
+      const loggedInToday = emp.user?.lastLoginAt
+        ? new Date(emp.user.lastLoginAt) >= startOfToday
+        : false;
+
+      if (isOnLeave) approvedLeave++;
+      if (hasMarked) present++;
+      else if (isMgmt && !isOnLeave) mgmt++;
+      else if (!isOnLeave) absent++;
+
+      if (!loggedInToday) nly++;
+    });
+
+    return {
+      filteredKpis: { total, active, vacant, deactivated },
+      filteredAttendance: {
+        mgmt,
+        present,
+        absent,
+        leave: onLeaveStatusCount + approvedLeave,
+        nly,
+      },
+    };
+  }, [filteredEmployees, stats]);
+
+  // Unified WYSIWYG Export (View == Download): exact same visible columns, order, displayName headers, and filtered rows
+  const exportData = useMemo(() => {
     return filteredEmployees.map((emp) => {
       const row: Record<string, any> = {};
-      activeReportCols.forEach((col) => {
+      orderedVisibleColumns.forEach((col) => {
         row[col.displayName || col.key] = getEmployeeColumnValue(emp, col.key);
       });
       return row;
     });
-  }, [filteredEmployees, reportColumnConfigs]);
+  }, [filteredEmployees, orderedVisibleColumns]);
 
   return (
     <div className="w-full space-y-3">
       {/* Header Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-[#E9E7E1] dark:border-[#32363E]">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-slate-300 dark:border-slate-700">
         <div className="flex items-center gap-2.5">
-          <span className="p-2 rounded-xl bg-[#4A6B82] dark:bg-[#6E94B0] text-[#F2F1ED] dark:text-[#1E2024]">
+          <span className="p-2 rounded-xl bg-[#3B5E78] dark:bg-[#76A2C4] text-white dark:text-slate-950 shadow-sm">
             <Users className="w-5 h-5" />
           </span>
-          <h1 className="text-lg sm:text-xl font-bold tracking-tight text-[#2C3036] dark:text-[#D6D9DE]">
-            Employee Master & Reporting Hierarchy
+          <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+            Employee Master
           </h1>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <RefreshButton label="Refresh" />
-          <ExportButton data={exportData} filename="employee_directory.csv" label="Export Staff" />
+          <RefreshButton label="Refresh" mode="page" />
+          <ExportButton data={exportData} filename="employee_master.csv" label="Export Staff" />
+          {writable && (
+            <button
+              type="button"
+              onClick={() => setImportModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition shadow-xs"
+            >
+              <UploadCloud className="w-3.5 h-3.5 text-[#3B5E78] dark:text-[#76A2C4]" />
+              Import Employees
+            </button>
+          )}
 
           {/* View Toggle */}
           <div className="flex rounded-lg border border-slate-200 dark:border-slate-800 p-0.5 bg-slate-100 dark:bg-slate-950">
@@ -696,85 +822,85 @@ export default function EmployeeClient({
         </div>
       )}
 
-      {/* KPI Stats Bar (4 Cards - Matte Low-Glare Theme) */}
+      {/* KPI Stats Bar (4 Cards - High-Contrast Crisp Matte + Dynamic on Filter Apply) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
-        <div className="p-3.5 rounded-xl border border-[#E9E7E1] dark:border-[#32363E] bg-[#F7F6F2] dark:bg-[#26292E]">
-          <div className="text-xs font-semibold text-[#6B7280] dark:text-[#868E9A]">Total Headcount</div>
-          <div className="text-2xl font-black text-[#2C3036] dark:text-[#D6D9DE] mt-0.5">
-            {stats.total.toLocaleString()}
+        <div className="p-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#22252B] shadow-xs">
+          <div className="text-xs font-bold text-slate-600 dark:text-slate-300">Total Headcount</div>
+          <div className="text-2xl font-black text-slate-900 dark:text-white mt-0.5">
+            {filteredKpis.total.toLocaleString()}
           </div>
-          <div className="text-[11px] text-[#6B7280] dark:text-[#868E9A] mt-0.5">Across All Departments</div>
+          <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">Across All Departments</div>
         </div>
 
-        <div className="p-3.5 rounded-xl border border-[#E9E7E1] dark:border-[#32363E] bg-[#F7F6F2] dark:bg-[#26292E]">
-          <div className="text-xs font-semibold text-[#6B7280] dark:text-[#868E9A]">Active Field Force</div>
-          <div className="text-2xl font-black text-[#4A6B82] dark:text-[#6E94B0] mt-0.5">
-            {stats.active.toLocaleString()}
+        <div className="p-3.5 rounded-xl border border-emerald-300 dark:border-emerald-800 bg-white dark:bg-[#22252B] shadow-xs">
+          <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400">Active Field Force</div>
+          <div className="text-2xl font-black text-emerald-700 dark:text-emerald-400 mt-0.5">
+            {filteredKpis.active.toLocaleString()}
           </div>
-          <div className="text-[11px] text-[#6B7280] dark:text-[#868E9A] mt-0.5 font-medium">
+          <div className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-0.5 font-semibold">
             Operational Reps & ASMs
           </div>
         </div>
 
-        <div className="p-3.5 rounded-xl border border-[#E9E7E1] dark:border-[#32363E] bg-[#F7F6F2] dark:bg-[#26292E]">
-          <div className="text-xs font-semibold text-[#6B7280] dark:text-[#868E9A]">
+        <div className="p-3.5 rounded-xl border border-amber-300 dark:border-amber-800 bg-white dark:bg-[#22252B] shadow-xs">
+          <div className="text-xs font-bold text-amber-800 dark:text-amber-300">
             Vacant Positions
           </div>
-          <div className="text-2xl font-black text-[#2C3036] dark:text-[#D6D9DE] mt-0.5">
-            {stats.vacant.toLocaleString()}
+          <div className="text-2xl font-black text-amber-700 dark:text-amber-300 mt-0.5">
+            {filteredKpis.vacant.toLocaleString()}
           </div>
-          <div className="text-[11px] text-[#6B7280] dark:text-[#868E9A] mt-0.5">
+          <div className="text-[11px] text-amber-800 dark:text-amber-400 mt-0.5 font-medium">
             Ready for Replacement
           </div>
         </div>
 
-        <div className="p-3.5 rounded-xl border border-[#E9E7E1] dark:border-[#32363E] bg-[#F7F6F2] dark:bg-[#26292E]">
-          <div className="text-xs font-semibold text-[#6B7280] dark:text-[#868E9A]">Deactivated</div>
-          <div className="text-2xl font-black text-[#2C3036] dark:text-[#D6D9DE] mt-0.5">
-            {(stats.deactivated ?? 0).toLocaleString()}
+        <div className="p-3.5 rounded-xl border border-rose-300 dark:border-rose-800 bg-white dark:bg-[#22252B] shadow-xs">
+          <div className="text-xs font-bold text-rose-700 dark:text-rose-400">Deactivated</div>
+          <div className="text-2xl font-black text-rose-700 dark:text-rose-400 mt-0.5">
+            {filteredKpis.deactivated.toLocaleString()}
           </div>
-          <div className="text-[11px] text-[#6B7280] dark:text-[#868E9A] mt-0.5">
+          <div className="text-[11px] text-rose-700 dark:text-rose-400 mt-0.5 font-medium">
             Deactivated / Inactive Staff
           </div>
         </div>
       </div>
 
-      {/* Today's Real-Time Attendance Status Strip (Matte Muted Boxes) */}
+      {/* Today's Real-Time Attendance Status Strip (Dynamic on Filter Apply) */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
         {[
-          { label: "MGMT", sub: "Not marked today", val: stats.attendance?.mgmt ?? 0 },
-          { label: "Present", sub: "Marked today", val: stats.attendance?.present ?? 0 },
-          { label: "Absent", sub: "Absent today", val: stats.attendance?.absent ?? 0 },
-          { label: "Leave", sub: "Approved leave", val: stats.attendance?.leave ?? 0 },
-          { label: "NLY", sub: "Not Logged In Yet", val: stats.attendance?.nly ?? 0 },
+          { label: "MGMT", sub: "Not marked today", val: filteredAttendance.mgmt, tone: "border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100" },
+          { label: "Present", sub: "Marked today", val: filteredAttendance.present, tone: "border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300" },
+          { label: "Absent", sub: "Absent today", val: filteredAttendance.absent, tone: "border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-300" },
+          { label: "Leave", sub: "Approved leave", val: filteredAttendance.leave, tone: "border-blue-300 dark:border-blue-800 text-blue-800 dark:text-blue-300" },
+          { label: "NLY", sub: "Not Logged In Yet", val: filteredAttendance.nly, tone: "border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300" },
         ].map((box) => (
           <div
             key={box.label}
-            className="flex items-center justify-between px-3 py-2 rounded-xl border border-[#E9E7E1] dark:border-[#32363E] bg-[#E9E7E1]/60 dark:bg-[#26292E]"
+            className={`flex items-center justify-between px-3 py-2 rounded-xl border bg-white dark:bg-[#22252B] shadow-xs ${box.tone}`}
           >
             <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider text-[#4A6B82] dark:text-[#6E94B0]">
+              <div className="text-[10px] font-bold uppercase tracking-wider">
                 {box.label}
               </div>
-              <div className="text-[10px] text-[#6B7280] dark:text-[#868E9A]">{box.sub}</div>
+              <div className="text-[10px] text-slate-600 dark:text-slate-400">{box.sub}</div>
             </div>
-            <span className="text-lg font-black font-mono text-[#2C3036] dark:text-[#D6D9DE]">
+            <span className="text-lg font-black font-mono">
               {box.val}
             </span>
           </div>
         ))}
       </div>
 
-      {/* Master Data Controls: 3 Views (Active default), Inline Filtering, Sorting, DB-Backed Columns Toggle */}
+      {/* Master Data Controls: 3 Views (Active default), Inline Filtering, Sorting, Direct On-Page Columns Editor */}
       <div className="space-y-2.5">
         <div className="relative">
-          <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
+          <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-500" />
           <input
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search employees by name, code, designation, department, territory..."
-            className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-xs"
+            placeholder="Search employees (comma-separated for OR, e.g. agra, delhi, amit)..."
+            className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#3B5E78] shadow-xs"
           />
         </div>
 
@@ -811,55 +937,69 @@ export default function EmployeeClient({
               </button>
 
               {columnsPopoverOpen && (
-                <div className="absolute right-0 mt-1.5 w-80 rounded-2xl bg-[#F7F6F2] dark:bg-[#26292E] border border-[#E9E7E1] dark:border-[#32363E] shadow-xl z-40 p-3 text-xs space-y-2.5">
-                  <div className="flex items-center justify-between pb-2 border-b border-[#E9E7E1] dark:border-[#32363E]">
+                <div className="absolute right-0 mt-1.5 w-[420px] max-w-[92vw] rounded-2xl bg-white dark:bg-[#22252B] border border-slate-300 dark:border-slate-600 shadow-2xl z-40 p-3 text-xs space-y-2.5">
+                  <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-slate-700">
                     <div>
-                      <div className="font-bold text-[#2C3036] dark:text-[#D6D9DE]">Table Columns</div>
-                      <div className="text-[10px] text-[#6B7280] dark:text-[#868E9A]">
-                        {savingColumns ? "Saving to database..." : "Saved to your account"}
+                      <div className="font-bold text-slate-900 dark:text-slate-100">
+                        Customize Columns (Order & Display Name)
+                      </div>
+                      <div className="text-[10px] text-slate-600 dark:text-slate-400">
+                        {savingColumns ? "Saving to database..." : "Saved to your account • Syncs Table & Export"}
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => setColumnsPopoverOpen(false)}
-                      className="p-1 rounded hover:bg-[#E9E7E1] dark:hover:bg-[#1E2024] text-[#6B7280]"
+                      className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
                   </div>
 
-                  <div className="max-h-72 overflow-y-auto space-y-1.5 pr-1">
-                    {columnConfigs.map((col) => {
-                      const cat = catalogColumns.find((c) => c.key === col.key);
-                      return (
-                        <label
-                          key={col.key}
-                          className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg hover:bg-[#E9E7E1]/60 dark:hover:bg-[#1E2024] cursor-pointer select-none"
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <input
-                              type="checkbox"
-                              checked={col.visible}
-                              onChange={() => handleToggleColumn(col.key)}
-                              className="rounded accent-[#4A6B82] h-3.5 w-3.5 shrink-0"
-                            />
-                            <span className="text-[#2C3036] dark:text-[#D6D9DE] truncate">
-                              {col.displayName}
-                            </span>
-                          </div>
-                          <span className="text-[9px] uppercase font-mono text-[#6B7280] dark:text-[#868E9A] shrink-0">
-                            {cat?.category || "COL"}
-                          </span>
-                        </label>
-                      );
-                    })}
+                  <div className="max-h-80 overflow-y-auto space-y-1.5 pr-1">
+                    {columnConfigs.map((col, idx) => (
+                      <div
+                        key={col.key}
+                        draggable
+                        onDragStart={() => setDragColIdx(idx)}
+                        onDragOver={(e) => handleColDragOver(e, idx)}
+                        onDragEnd={handleColDragEnd}
+                        className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#181A1E]"
+                      >
+                        <span className="cursor-grab text-slate-400 hover:text-slate-700" title="Drag to reorder">
+                          <GripVertical className="w-3.5 h-3.5" />
+                        </span>
+                        <input
+                          type="checkbox"
+                          checked={col.visible}
+                          onChange={() => handleToggleColumn(col.key)}
+                          className="rounded accent-[#3B5E78] h-3.5 w-3.5 shrink-0"
+                        />
+                        <input
+                          type="number"
+                          min={1}
+                          max={columnConfigs.length}
+                          value={col.order}
+                          onChange={(e) => handleColumnOrderChange(col.key, e.target.value)}
+                          title="Column Position"
+                          className="w-11 px-1 py-0.5 text-center font-mono text-[11px] rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] text-slate-900 dark:text-slate-100"
+                        />
+                        <input
+                          type="text"
+                          value={col.displayName}
+                          onChange={(e) => handleColumnDisplayNameChange(col.key, e.target.value)}
+                          title="Custom Display Name"
+                          className="flex-1 min-w-0 px-2 py-0.5 text-xs rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] text-slate-900 dark:text-slate-100"
+                        />
+                      </div>
+                    ))}
                   </div>
 
-                  <div className="pt-2 border-t border-[#E9E7E1] dark:border-[#32363E] flex items-center justify-between">
+                  <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between">
                     <button
                       type="button"
                       onClick={handleResetColumns}
-                      className="inline-flex items-center gap-1 text-[11px] text-[#6B7280] hover:text-[#2C3036] dark:text-[#868E9A]"
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 hover:text-rose-600 dark:text-slate-400"
                     >
                       <RotateCcw className="w-3 h-3" />
                       Reset to Default
@@ -867,7 +1007,7 @@ export default function EmployeeClient({
                     <button
                       type="button"
                       onClick={() => setColumnsPopoverOpen(false)}
-                      className="px-2.5 py-1 text-[11px] font-semibold bg-[#4A6B82] dark:bg-[#6E94B0] text-[#F2F1ED] dark:text-[#1E2024] rounded-lg"
+                      className="px-3 py-1 text-[11px] font-bold bg-[#3B5E78] dark:bg-[#76A2C4] text-white dark:text-slate-950 rounded-lg"
                     >
                       Done
                     </button>
@@ -888,8 +1028,10 @@ export default function EmployeeClient({
                 <tr className="border-b border-[#E9E7E1] dark:border-[#32363E] bg-[#E9E7E1]/60 dark:bg-[#26292E] text-[11px] font-semibold text-[#6B7280] dark:text-[#868E9A] uppercase tracking-wider">
                   {orderedVisibleColumns.map((col) => {
                     const sortKeyMap: Record<string, string> = {
-                      empCodeName: "name",
-                      designationDept: "designation",
+                      empCode: "empCode",
+                      name: "name",
+                      designation: "designation",
+                      department: "department",
                       manager: "managerId",
                       territory: "territoryName",
                       phone: "phone",
@@ -926,31 +1068,38 @@ export default function EmployeeClient({
                     className="hover:bg-[#E9E7E1]/40 dark:hover:bg-[#26292E]/70 transition"
                   >
                     {orderedVisibleColumns.map((col) => {
-                      if (col.key === "empCodeName") {
+                      if (col.key === "empCode") {
                         return (
-                          <td key={col.key} className="px-4 py-3">
-                            <div className="flex items-center gap-2">
-                              <span className="font-mono text-[11px] font-bold text-[#4A6B82] dark:text-[#6E94B0] bg-[#4A6B82]/10 dark:bg-[#6E94B0]/15 px-1.5 py-0.5 rounded">
-                                {emp.empCode}
-                              </span>
-                              <div
-                                onClick={() => handleOpenDetail(emp.id)}
-                                className="font-semibold text-[#2C3036] dark:text-[#D6D9DE] hover:text-[#4A6B82] dark:hover:text-[#6E94B0] cursor-pointer"
-                              >
-                                {emp.name}
-                              </div>
-                            </div>
-                            <div className="text-[11px] text-[#6B7280] dark:text-[#868E9A] mt-0.5">{emp.email}</div>
+                          <td key={col.key} className="px-4 py-3 whitespace-nowrap">
+                            <span className="font-mono text-[11px] font-bold text-[#3B5E78] dark:text-[#76A2C4] bg-[#3B5E78]/10 dark:bg-[#76A2C4]/15 px-2 py-0.5 rounded">
+                              {emp.empCode}
+                            </span>
                           </td>
                         );
                       }
-                      if (col.key === "designationDept") {
+                      if (col.key === "name") {
                         return (
-                          <td key={col.key} className="px-4 py-3">
-                            <div className="font-medium text-[#2C3036] dark:text-[#D6D9DE]">
-                              {emp.designation}
+                          <td key={col.key} className="px-4 py-3 whitespace-nowrap">
+                            <div
+                              onClick={() => handleOpenDetail(emp.id)}
+                              className="font-semibold text-slate-900 dark:text-slate-100 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer"
+                            >
+                              {emp.name}
                             </div>
-                            <div className="text-[11px] text-[#6B7280] dark:text-[#868E9A]">{emp.department}</div>
+                          </td>
+                        );
+                      }
+                      if (col.key === "designation") {
+                        return (
+                          <td key={col.key} className="px-4 py-3 whitespace-nowrap font-medium text-slate-800 dark:text-slate-200">
+                            {emp.designation}
+                          </td>
+                        );
+                      }
+                      if (col.key === "department") {
+                        return (
+                          <td key={col.key} className="px-4 py-3 whitespace-nowrap text-slate-700 dark:text-slate-300">
+                            {emp.department}
                           </td>
                         );
                       }
@@ -989,9 +1138,26 @@ export default function EmployeeClient({
                       if (col.key === "status") {
                         return (
                           <td key={col.key} className="px-4 py-3 whitespace-nowrap">
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#4A6B82]/10 dark:bg-[#6E94B0]/15 text-[#2C3036] dark:text-[#D6D9DE]">
-                              {emp.status}
-                            </span>
+                            {emp.status === "ACTIVE" && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
+                                <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Active
+                              </span>
+                            )}
+                            {emp.status === "VACANT" && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300">
+                                <AlertTriangle className="w-3 h-3 text-amber-600" /> Vacant
+                              </span>
+                            )}
+                            {emp.status === "ON_LEAVE" && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
+                                <Clock className="w-3 h-3 text-blue-600" /> On Leave
+                              </span>
+                            )}
+                            {(emp.status === "INACTIVE" || emp.status === "DEACTIVATED") && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                                <XCircle className="w-3 h-3 text-slate-500" /> Inactive
+                              </span>
+                            )}
                           </td>
                         );
                       }
@@ -1187,170 +1353,240 @@ export default function EmployeeClient({
               )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Employee Code <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formState.empCode}
-                    onChange={(e) => setFormState({ ...formState, empCode: e.target.value })}
-                    className="w-full text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
-                  />
-                </div>
+                {(employeeFieldConfigs.length > 0
+                  ? [...employeeFieldConfigs]
+                      .filter((cfg) => cfg.category !== "AUDIT" && !cfg.fieldKey.startsWith("cf_") && (editingEmployee || cfg.showInCreateForm))
+                      .sort((a, b) => a.formFieldOrder - b.formFieldOrder)
+                  : [
+                      { fieldKey: "empCode", label: "Employee Code", requiredOnCreate: true, maxLength: 30, validationType: "DEFAULT" },
+                      { fieldKey: "name", label: "Full Name", requiredOnCreate: true, maxLength: 100, validationType: "DEFAULT" },
+                      { fieldKey: "email", label: "Email Address", requiredOnCreate: true, maxLength: 120, validationType: "EMAIL" },
+                      { fieldKey: "phone", label: "Phone Number", requiredOnCreate: true, maxLength: 20, validationType: "PHONE" },
+                      { fieldKey: "designation", label: "Designation", requiredOnCreate: true, maxLength: 80, validationType: "DEFAULT" },
+                      { fieldKey: "department", label: "Department", requiredOnCreate: true, maxLength: 80, validationType: "DEFAULT" },
+                      { fieldKey: "managerId", label: "Reporting Manager", requiredOnCreate: false, maxLength: null, validationType: "DEFAULT" },
+                      { fieldKey: "territoryName", label: "Assigned Territory", requiredOnCreate: false, maxLength: 100, validationType: "DEFAULT" },
+                      { fieldKey: "emergencyPhone", label: "Emergency Phone", requiredOnCreate: false, maxLength: 20, validationType: "PHONE" },
+                      { fieldKey: "vehicleNumber", label: "Vehicle Number", requiredOnCreate: false, maxLength: 30, validationType: "DEFAULT" },
+                      { fieldKey: "status", label: "Status", requiredOnCreate: true, maxLength: 20, validationType: "DEFAULT" },
+                    ]
+                ).map((cfg) => {
+                  const isReq = !editingEmployee ? cfg.requiredOnCreate : cfg.fieldKey === "empCode" || cfg.fieldKey === "name";
+                  const maxLen = cfg.maxLength ?? undefined;
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Full Name <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formState.name}
-                    placeholder="e.g. Ramesh Kulkarni"
-                    onChange={(e) => setFormState({ ...formState, name: e.target.value })}
-                    className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Email Address <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    value={formState.email}
-                    placeholder="employee@domain.com"
-                    onChange={(e) => setFormState({ ...formState, email: e.target.value })}
-                    className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Phone Number <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="tel"
-                    required
-                    value={formState.phone}
-                    placeholder="+91 98765 43210"
-                    onChange={(e) => setFormState({ ...formState, phone: e.target.value })}
-                    className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
-                  />
-                </div>
-
-                <MasterSelectWithAdd
-                  label="Designation"
-                  category="DESIGNATION"
-                  required
-                  value={formState.designation}
-                  options={designationList}
-                  canAdd={masterRights.canAddDesignation}
-                  onChange={(val, opt) =>
-                    setFormState({
-                      ...formState,
-                      designation: val,
-                      designationId: opt?.id || "",
-                    })
+                  if (cfg.fieldKey === "empCode") {
+                    return (
+                      <div key={cfg.fieldKey}>
+                        <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
+                          {cfg.label} {isReq && <span className="text-rose-600">*</span>}
+                        </label>
+                        <input
+                          type="text"
+                          required={isReq}
+                          maxLength={maxLen}
+                          value={formState.empCode}
+                          onChange={(e) => setFormState({ ...formState, empCode: e.target.value })}
+                          className="w-full text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#181A1E] px-3 py-2"
+                        />
+                      </div>
+                    );
                   }
-                  onOptionAdded={(newOpt) =>
-                    setDesignationList((prev) => [...prev, newOpt])
+                  if (cfg.fieldKey === "name") {
+                    return (
+                      <div key={cfg.fieldKey}>
+                        <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
+                          {cfg.label} {isReq && <span className="text-rose-600">*</span>}
+                        </label>
+                        <input
+                          type="text"
+                          required={isReq}
+                          maxLength={maxLen}
+                          value={formState.name}
+                          placeholder="e.g. Ramesh Kulkarni"
+                          onChange={(e) => setFormState({ ...formState, name: e.target.value })}
+                          className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#181A1E] px-3 py-2"
+                        />
+                      </div>
+                    );
                   }
-                />
-
-                <MasterSelectWithAdd
-                  label="Department"
-                  category="DEPARTMENT"
-                  required
-                  value={formState.department}
-                  options={departmentList}
-                  canAdd={masterRights.canAddDepartment}
-                  onChange={(val) => setFormState({ ...formState, department: val })}
-                  onOptionAdded={(newOpt) =>
-                    setDepartmentList((prev) => [...prev, newOpt])
+                  if (cfg.fieldKey === "email") {
+                    return (
+                      <div key={cfg.fieldKey}>
+                        <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
+                          {cfg.label} {isReq && <span className="text-rose-600">*</span>}
+                          {cfg.validationType === "GMAIL" && (
+                            <span className="ml-1 text-[10px] text-[#3B5E78] dark:text-[#76A2C4]">(@gmail.com)</span>
+                          )}
+                        </label>
+                        <input
+                          type="email"
+                          required={isReq}
+                          maxLength={maxLen}
+                          value={formState.email}
+                          placeholder={cfg.validationType === "GMAIL" ? "employee@gmail.com" : "employee@domain.com"}
+                          onChange={(e) => setFormState({ ...formState, email: e.target.value })}
+                          className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#181A1E] px-3 py-2"
+                        />
+                      </div>
+                    );
                   }
-                />
-
-                {/* Reporting Manager (With Cycle Prevention) */}
-                <div className="sm:col-span-2 p-3 rounded-xl border border-[#E9E7E1] dark:border-[#32363E] bg-[#E9E7E1]/40 dark:bg-[#1E2024]">
-                  <label className="block text-xs font-semibold text-[#2C3036] dark:text-[#D6D9DE] mb-1">
-                    Reporting Manager (Hierarchy Head)
-                  </label>
-                  <select
-                    value={formState.managerId}
-                    onChange={(e) => setFormState({ ...formState, managerId: e.target.value })}
-                    className="w-full text-xs rounded-lg border border-[#E9E7E1] dark:border-[#32363E] bg-[#F2F1ED] dark:bg-[#26292E] text-[#2C3036] dark:text-[#D6D9DE] p-2"
-                  >
-                    <option value="">-- No Manager (Top Level Executive) --</option>
-                    {employees
-                      .filter((e) => e.id !== editingEmployee?.id)
-                      .map((e) => (
-                        <option key={e.id} value={e.id}>
-                          {e.name} ({e.empCode}) — {e.designation}
-                        </option>
-                      ))}
-                  </select>
-                  <p className="text-[10px] text-[#6B7280] dark:text-[#868E9A] mt-1">
-                    Protected by cycle detection: self-reporting or circular reporting (A → B → A) is strictly blocked.
-                  </p>
-                </div>
-
-                <MasterSelectWithAdd
-                  label="Assigned Territory"
-                  category="TERRITORY_ZONE"
-                  value={formState.territoryName}
-                  options={territoryList}
-                  canAdd={masterRights.canAddTerritory}
-                  onChange={(val) => setFormState({ ...formState, territoryName: val })}
-                  onOptionAdded={(newOpt) =>
-                    setTerritoryList((prev) => [...prev, newOpt])
+                  if (cfg.fieldKey === "phone") {
+                    return (
+                      <div key={cfg.fieldKey}>
+                        <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
+                          {cfg.label} {isReq && <span className="text-rose-600">*</span>}
+                        </label>
+                        <input
+                          type="tel"
+                          required={isReq}
+                          maxLength={maxLen}
+                          value={formState.phone}
+                          placeholder="+91 98765 43210"
+                          onChange={(e) => setFormState({ ...formState, phone: e.target.value })}
+                          className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#181A1E] px-3 py-2"
+                        />
+                      </div>
+                    );
                   }
-                />
-
-                <div>
-                  <label className="block text-xs font-semibold text-[#2C3036] dark:text-[#D6D9DE] mb-1">
-                    Emergency Phone
-                  </label>
-                  <input
-                    type="tel"
-                    value={formState.emergencyPhone}
-                    placeholder="+91 98203 99999"
-                    onChange={(e) => setFormState({ ...formState, emergencyPhone: e.target.value })}
-                    className="w-full text-xs rounded-lg border border-[#E9E7E1] dark:border-[#32363E] bg-[#F2F1ED] dark:bg-[#1E2024] text-[#2C3036] dark:text-[#D6D9DE] px-3 py-2"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-[#2C3036] dark:text-[#D6D9DE] mb-1">
-                    Vehicle Number
-                  </label>
-                  <input
-                    type="text"
-                    value={formState.vehicleNumber}
-                    placeholder="MH-01-AX-9988"
-                    onChange={(e) => setFormState({ ...formState, vehicleNumber: e.target.value })}
-                    className="w-full text-xs rounded-lg border border-[#E9E7E1] dark:border-[#32363E] bg-[#F2F1ED] dark:bg-[#1E2024] text-[#2C3036] dark:text-[#D6D9DE] px-3 py-2"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Status
-                  </label>
-                  <select
-                    value={formState.status}
-                    onChange={(e) => setFormState({ ...formState, status: e.target.value })}
-                    className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-2"
-                  >
-                    <option value="ACTIVE">Active</option>
-                    <option value="ON_LEAVE">On Leave</option>
-                    <option value="VACANT">Vacant Position</option>
-                    <option value="INACTIVE">Inactive</option>
-                  </select>
-                </div>
+                  if (cfg.fieldKey === "designation") {
+                    return (
+                      <MasterSelectWithAdd
+                        key={cfg.fieldKey}
+                        label={cfg.label}
+                        category="DESIGNATION"
+                        required={isReq}
+                        value={formState.designation}
+                        options={designationList}
+                        canAdd={masterRights.canAddDesignation}
+                        onChange={(val, opt) =>
+                          setFormState({
+                            ...formState,
+                            designation: val,
+                            designationId: opt?.id || "",
+                          })
+                        }
+                        onOptionAdded={(newOpt) =>
+                          setDesignationList((prev) => [...prev, newOpt])
+                        }
+                      />
+                    );
+                  }
+                  if (cfg.fieldKey === "department") {
+                    return (
+                      <MasterSelectWithAdd
+                        key={cfg.fieldKey}
+                        label={cfg.label}
+                        category="DEPARTMENT"
+                        required={isReq}
+                        value={formState.department}
+                        options={departmentList}
+                        canAdd={masterRights.canAddDepartment}
+                        onChange={(val) => setFormState({ ...formState, department: val })}
+                        onOptionAdded={(newOpt) =>
+                          setDepartmentList((prev) => [...prev, newOpt])
+                        }
+                      />
+                    );
+                  }
+                  if (cfg.fieldKey === "managerId") {
+                    return (
+                      <div key={cfg.fieldKey} className="sm:col-span-2 p-3 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-[#181A1E]">
+                        <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
+                          {cfg.label} {isReq && <span className="text-rose-600">*</span>}
+                        </label>
+                        <select
+                          required={isReq}
+                          value={formState.managerId}
+                          onChange={(e) => setFormState({ ...formState, managerId: e.target.value })}
+                          className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] text-slate-900 dark:text-slate-100 p-2"
+                        >
+                          <option value="">-- No Manager (Top Level Executive) --</option>
+                          {employees
+                            .filter((e) => e.id !== editingEmployee?.id)
+                            .map((e) => (
+                              <option key={e.id} value={e.id}>
+                                {e.name} ({e.empCode}) — {e.designation}
+                              </option>
+                            ))}
+                        </select>
+                      </div>
+                    );
+                  }
+                  if (cfg.fieldKey === "territoryName") {
+                    return (
+                      <MasterSelectWithAdd
+                        key={cfg.fieldKey}
+                        label={cfg.label}
+                        category="TERRITORY_ZONE"
+                        required={isReq}
+                        value={formState.territoryName}
+                        options={territoryList}
+                        canAdd={masterRights.canAddTerritory}
+                        onChange={(val) => setFormState({ ...formState, territoryName: val })}
+                        onOptionAdded={(newOpt) =>
+                          setTerritoryList((prev) => [...prev, newOpt])
+                        }
+                      />
+                    );
+                  }
+                  if (cfg.fieldKey === "emergencyPhone") {
+                    return (
+                      <div key={cfg.fieldKey}>
+                        <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
+                          {cfg.label} {isReq && <span className="text-rose-600">*</span>}
+                        </label>
+                        <input
+                          type="tel"
+                          required={isReq}
+                          maxLength={maxLen}
+                          value={formState.emergencyPhone}
+                          placeholder="+91 98203 99999"
+                          onChange={(e) => setFormState({ ...formState, emergencyPhone: e.target.value })}
+                          className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#181A1E] px-3 py-2"
+                        />
+                      </div>
+                    );
+                  }
+                  if (cfg.fieldKey === "vehicleNumber") {
+                    return (
+                      <div key={cfg.fieldKey}>
+                        <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
+                          {cfg.label} {isReq && <span className="text-rose-600">*</span>}
+                        </label>
+                        <input
+                          type="text"
+                          required={isReq}
+                          maxLength={maxLen}
+                          value={formState.vehicleNumber}
+                          placeholder="MH-01-AX-9988"
+                          onChange={(e) => setFormState({ ...formState, vehicleNumber: e.target.value })}
+                          className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#181A1E] px-3 py-2"
+                        />
+                      </div>
+                    );
+                  }
+                  if (cfg.fieldKey === "status") {
+                    return (
+                      <div key={cfg.fieldKey}>
+                        <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
+                          {cfg.label} {isReq && <span className="text-rose-600">*</span>}
+                        </label>
+                        <select
+                          required={isReq}
+                          value={formState.status}
+                          onChange={(e) => setFormState({ ...formState, status: e.target.value })}
+                          className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#181A1E] p-2"
+                        >
+                          <option value="ACTIVE">Active</option>
+                          <option value="ON_LEAVE">On Leave</option>
+                          <option value="VACANT">Vacant Position</option>
+                          <option value="INACTIVE">Inactive</option>
+                        </select>
+                      </div>
+                    );
+                  }
+                  return null;
+                })}
               </div>
 
               {/* Dynamic Custom Fields */}
@@ -1724,6 +1960,16 @@ export default function EmployeeClient({
           </div>
         </div>
       )}
+      {/* Direct In-Page Bulk Import Modal */}
+      <EmployeeBulkImportModal
+        isOpen={importModalOpen}
+        onClose={() => setImportModalOpen(false)}
+        actorName={authUser?.name || "Admin"}
+        onImportComplete={() => {
+          router.refresh();
+          window.location.reload();
+        }}
+      />
     </div>
   );
 }

@@ -19,6 +19,8 @@ import {
   ChevronDown,
   Search,
 } from "lucide-react";
+import MultiSelectDropdown from "@/components/MultiSelectDropdown";
+import DateFilterPicker from "@/components/DateFilterPicker";
 
 export type MasterViewType = "ACTIVE" | "DEACTIVATED" | "RECYCLE_BIN";
 
@@ -522,127 +524,59 @@ export default function MasterDataControls({
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
             {filterGroups.map((group) => {
-              if (group.type === "multi-select" && group.options) {
-                const selectedVals = draftFilters[group.key] || [];
-                return (
-                  <div key={group.key} className="space-y-1.5 bg-slate-50/70 dark:bg-slate-950/40 p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800">
-                    <div className="flex items-center justify-between">
-                      <label className="text-[11px] font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
-                        {group.label}
-                      </label>
-                      <div className="flex items-center gap-1.5 text-[10px]">
-                        <button
-                          type="button"
-                          onClick={() => handleSelectAllInGroup(group.key, group.options!)}
-                          className="text-indigo-600 dark:text-indigo-400 hover:underline"
-                        >
-                          All
-                        </button>
-                        <span className="text-slate-300">|</span>
-                        <button
-                          type="button"
-                          onClick={() => handleClearGroup(group.key)}
-                          className="text-slate-500 hover:underline"
-                        >
-                          Clear
-                        </button>
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap gap-1 max-h-28 overflow-y-auto">
-                      {group.options.map((opt) => {
-                        const isChecked = selectedVals.includes(opt.value);
-                        return (
-                          <label
-                            key={opt.value}
-                            className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[11px] cursor-pointer transition select-none ${
-                              isChecked
-                                ? "bg-indigo-100 dark:bg-indigo-950/60 border-indigo-300 dark:border-indigo-700 text-indigo-900 dark:text-indigo-200 font-semibold"
-                                : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300"
-                            }`}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={isChecked}
-                              onChange={() => handleToggleMultiSelect(group.key, opt.value)}
-                              className="rounded text-indigo-600 focus:ring-indigo-500 h-3 w-3"
-                            />
-                            <span className="truncate max-w-[140px]">{opt.label}</span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              }
+              if ((group.type === "multi-select" || group.type === "select") && group.options) {
+                const rawVal = draftFilters[group.key];
+                const selectedVals = Array.isArray(rawVal)
+                  ? rawVal
+                  : typeof rawVal === "string" && rawVal !== "ALL" && rawVal.trim() !== ""
+                  ? [rawVal]
+                  : [];
 
-              if (group.type === "select" && group.options) {
                 return (
-                  <div key={group.key} className="space-y-1.5 bg-slate-50/70 dark:bg-slate-950/40 p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800">
-                    <label className="text-[11px] font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider block">
-                      {group.label}
-                    </label>
-                    <select
-                      value={draftFilters[group.key] || "ALL"}
-                      onChange={(e) =>
+                  <div
+                    key={group.key}
+                    className="bg-slate-50/90 dark:bg-[#1E2024] p-2.5 rounded-xl border border-slate-300 dark:border-slate-700"
+                  >
+                    <MultiSelectDropdown
+                      label={group.label}
+                      options={group.options}
+                      selectedValues={selectedVals}
+                      onChange={(vals) =>
                         setDraftFilters({
                           ...draftFilters,
-                          [group.key]: e.target.value === "ALL" ? undefined : e.target.value,
+                          [group.key]: vals.length > 0 ? vals : undefined,
                         })
                       }
-                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                    >
-                      <option value="ALL">All {group.label}s</option>
-                      {group.options.map((opt) => (
-                        <option key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </div>
                 );
               }
 
               if (group.type === "date-range") {
-                const currentRange = draftFilters[group.key] || { from: "", to: "" };
+                const currentRange = draftFilters[group.key] || {};
                 return (
-                  <div key={group.key} className="space-y-1.5 bg-slate-50/70 dark:bg-slate-950/40 p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800">
-                    <label className="text-[11px] font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider block">
-                      {group.label}
-                    </label>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <input
-                        type="date"
-                        value={currentRange.from || ""}
-                        onChange={(e) =>
-                          setDraftFilters({
-                            ...draftFilters,
-                            [group.key]: { ...currentRange, from: e.target.value },
-                          })
-                        }
-                        title="From Date"
-                        className="w-full px-2 py-1 text-[11px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
-                      />
-                      <input
-                        type="date"
-                        value={currentRange.to || ""}
-                        onChange={(e) =>
-                          setDraftFilters({
-                            ...draftFilters,
-                            [group.key]: { ...currentRange, to: e.target.value },
-                          })
-                        }
-                        title="To Date"
-                        className="w-full px-2 py-1 text-[11px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
-                      />
-                    </div>
+                  <div
+                    key={group.key}
+                    className="bg-slate-50/90 dark:bg-[#1E2024] p-2.5 rounded-xl border border-slate-300 dark:border-slate-700"
+                  >
+                    <DateFilterPicker
+                      label={group.label}
+                      value={currentRange}
+                      onChange={(val) =>
+                        setDraftFilters({
+                          ...draftFilters,
+                          [group.key]: val,
+                        })
+                      }
+                    />
                   </div>
                 );
               }
 
               if (group.type === "text") {
                 return (
-                  <div key={group.key} className="space-y-1.5 bg-slate-50/70 dark:bg-slate-950/40 p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-800">
-                    <label className="text-[11px] font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider block">
+                  <div key={group.key} className="space-y-1.5 bg-slate-50/90 dark:bg-[#1E2024] p-2.5 rounded-xl border border-slate-300 dark:border-slate-700">
+                    <label className="text-[11px] font-bold text-slate-800 dark:text-slate-100 uppercase tracking-wider block">
                       {group.label}
                     </label>
                     <input
@@ -651,8 +585,8 @@ export default function MasterDataControls({
                       onChange={(e) =>
                         setDraftFilters({ ...draftFilters, [group.key]: e.target.value })
                       }
-                      placeholder={group.placeholder || `Search ${group.label}...`}
-                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                      placeholder={group.placeholder || `Search ${group.label} (comma for OR)...`}
+                      className="w-full px-2.5 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#181A1E] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#3B5E78]"
                     />
                   </div>
                 );
@@ -986,16 +920,24 @@ export function filterAndSortDataset<T extends Record<string, any>>({
     return !isDeleted && !isDeactivated;
   });
 
-  // Step 2: Search Query across specified searchFields
+  // Step 2: Search Query across specified searchFields (supports comma-separated OR terms)
   if (searchQuery.trim()) {
-    const q = searchQuery.toLowerCase().trim();
-    step1 = step1.filter((r) => {
-      return searchFields.some((f) => {
-        const val = r[f];
-        if (val === null || val === undefined) return false;
-        return String(val).toLowerCase().includes(q);
+    const terms = searchQuery
+      .split(",")
+      .map((t) => t.trim().toLowerCase())
+      .filter(Boolean);
+
+    if (terms.length > 0) {
+      step1 = step1.filter((r) => {
+        return terms.some((term) =>
+          searchFields.some((f) => {
+            const val = r[f];
+            if (val === null || val === undefined) return false;
+            return String(val).toLowerCase().includes(term);
+          })
+        );
       });
-    });
+    }
   }
 
   // Step 3: Group-Wise Filters (OR within group, AND across groups)
@@ -1005,26 +947,53 @@ export function filterAndSortDataset<T extends Record<string, any>>({
 
       // Multi-select: Record matches if r[filterKey] is IN the selected array
       if (Array.isArray(filterVal) && filterVal.length > 0) {
-        const recordVal = r[filterKey];
-        if (!filterVal.includes(recordVal)) {
-          return false;
+        if (filterKey === "status") {
+          const recStatus = String(r.status || "").toUpperCase();
+          const matched = filterVal.some((fv: string) => {
+            const target = String(fv).toUpperCase();
+            if (target === "INACTIVE" || target === "DEACTIVATED") {
+              return (
+                recStatus === "INACTIVE" ||
+                recStatus === "DEACTIVATED" ||
+                recStatus === "DISCONTINUED" ||
+                r.isActive === false
+              );
+            }
+            return recStatus === target;
+          });
+          if (!matched) return false;
+        } else {
+          const recordVal = r[filterKey];
+          if (!filterVal.includes(recordVal)) {
+            return false;
+          }
         }
       }
 
-      // Single select or text: Record matches if r[filterKey] matches filterVal
+      // Single select or text (supports comma-separated OR terms)
       else if (typeof filterVal === "string" && filterVal !== "ALL" && filterVal.trim() !== "") {
-        const target = filterVal.toLowerCase().trim();
         const recordVal = String(r[filterKey] || "").toLowerCase();
-        if (filterKey === "status" && (target === "inactive" || target === "deactivated")) {
-          const isInactiveMatch =
-            recordVal === "inactive" ||
-            recordVal === "deactivated" ||
-            recordVal === "discontinued" ||
-            r.isActive === false;
-          if (!isInactiveMatch) return false;
+        const terms = filterVal
+          .split(",")
+          .map((t) => t.trim().toLowerCase())
+          .filter(Boolean);
+
+        if (filterKey === "status") {
+          const matched = terms.some((target) => {
+            if (target === "inactive" || target === "deactivated") {
+              return (
+                recordVal === "inactive" ||
+                recordVal === "deactivated" ||
+                recordVal === "discontinued" ||
+                r.isActive === false
+              );
+            }
+            return recordVal === target;
+          });
+          if (!matched) return false;
         } else if (filterKey === "territoryName" || filterKey === "pincode" || filterKey === "townLocality") {
-          if (!recordVal.includes(target)) return false;
-        } else if (recordVal !== target) {
+          if (!terms.some((t) => recordVal.includes(t))) return false;
+        } else if (!terms.some((t) => recordVal === t)) {
           return false;
         }
       }

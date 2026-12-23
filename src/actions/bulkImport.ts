@@ -3,6 +3,10 @@
 import { prisma } from "@/lib/prisma";
 import { ModuleName } from "@prisma/client";
 import { revalidatePath } from "next/cache";
+import { getEmployeeFieldConfigs } from "@/actions/fieldConfig";
+import { validateFieldValue } from "@/lib/employeeFieldRegistry";
+import { getCurrentActor } from "@/lib/actor";
+import { seedDefaultPicklists } from "@/actions/picklists";
 
 export interface BulkImportResult {
   success: boolean;
@@ -22,10 +26,24 @@ export async function executeUniversalBulkImport(
   fileName: string,
   records: Record<string, any>[],
   fileType: string = "CSV",
-  importedBy: string = "Admin"
+  importedBy: string = "Admin",
+  mode: "STRICT" | "UPSERT" = "STRICT"
 ): Promise<BulkImportResult> {
   const errorReport: { row: number; error: string; sample?: any }[] = [];
   let successCount = 0;
+
+  let actor = { loginId: importedBy, name: importedBy, email: "" };
+  try {
+    actor = await getCurrentActor();
+  } catch {}
+
+  const empFieldConfigs = module === "EMPLOYEE" ? await getEmployeeFieldConfigs() : [];
+  if (module === "EMPLOYEE") await seedDefaultPicklists();
+
+  // Within-file duplicate trackers
+  const seenEmpCodes = new Set<string>();
+  const seenEmails = new Set<string>();
+  const seenPhones = new Set<string>();
 
   try {
     for (let index = 0; index < records.length; index++) {
@@ -136,38 +154,133 @@ export async function executeUniversalBulkImport(
           }
 
           case "EMPLOYEE": {
-            const empCode = (row.empCode || `EMP-${Date.now().toString().slice(-4)}${rowNum}`).toUpperCase();
-            const name = row.name;
-            const email = row.email || `${empCode.toLowerCase()}@sassist.crm`;
-            const phone = String(row.phone || "9000000000");
-            const designation = row.designation || "Sales Representative";
+            const empCode = String(row.empCode || row.employee_id || "").trim().toUpperCase();
+            const name = String(row.name || "").trim();
+            const email = String(row.email || row.official_email || "").trim().toLowerCase();
+            const phone = String(row.phone || row.mobile_number || "").trim();
+            const designation = String(row.designation || "").trim();
+            const department = String(row.department || "Field Sales").trim();
 
-            if (!name || !email) {
-              throw new Error("Employee Name and Email are required");
+            if (!empCode) throw new Error("Employee ID / Code is required.");
+            if (!name) throw new Error("Employee Name is required.");
+            if (!email) throw new Error("Email Address is required.");
+            if (!phone) throw new Error("Phone Number is required.");
+            if (!designation) throw new Error("Designation is required.");
+
+            // 1. Validate against EmployeeFieldSetting rules (Email, Gmail, Phone, Number, Max Length)
+            for (const cfg of empFieldConfigs) {
+              if (cfg.category === "AUDIT") continue;
+              const val = row[cfg.fieldKey];
+              if (val !== undefined && val !== null && String(val).trim() !== "") {
+                const vErr = validateFieldValue(val, cfg.validationType, cfg.maxLength, cfg.label, false);
+                if (vErr) throw new Error(vErr);
+              }
             }
 
-            await prisma.employee.upsert({
-              where: { empCode },
-              create: {
-                empCode,
-                name,
-                email,
-                phone,
-                designation,
-                department: row.department || "Field Sales",
-                status: (row.status || "ACTIVE").toUpperCase(),
-                territoryName: row.territoryName || null,
-              },
-              update: {
-                name,
-                email,
-                phone,
-                designation,
-                department: row.department || undefined,
-                status: row.status ? row.status.toUpperCase() : undefined,
-                territoryName: row.territoryName || undefined,
+            // 2. Strict Predefined Designation validation
+            const desigOpt = await prisma.picklistOption.findFirst({
+              where: {
+                category: "DESIGNATION",
+                isActive: true,
+                OR: [
+                  { value: { equals: designation, mode: "insensitive" } },
+                  { label: { equals: designation, mode: "insensitive" } },
+                ],
               },
             });
+            if (!desigOpt) {
+              throw new Error(`Invalid Designation '${designation}': not found in predefined Designation master.`);
+            }
+
+            // 3. Within-file duplicate check
+            if (seenEmpCodes.has(empCode)) {
+              throw new Error(`Duplicate entry found inside uploaded file: Employee ID '${empCode}'`);
+            }
+            if (seenEmails.has(email)) {
+              throw new Error(`Duplicate entry found inside uploaded file: Email '${email}'`);
+            }
+            if (seenPhones.has(phone)) {
+              throw new Error(`Duplicate entry found inside uploaded file: Phone '${phone}'`);
+            }
+            seenEmpCodes.add(empCode);
+            seenEmails.add(email);
+            seenPhones.add(phone);
+
+            // 4. Database duplicate check (in STRICT mode, reject duplicates instead of silently overwriting)
+            if (mode === "STRICT") {
+              const dupInDb = await prisma.employee.findFirst({
+                where: {
+                  OR: [
+                    { empCode },
+                    { email: { equals: email, mode: "insensitive" } },
+                    { phone },
+                  ],
+                },
+                select: { empCode: true, email: true, phone: true },
+              });
+              if (dupInDb) {
+                const reasons: string[] = [];
+                if (dupInDb.empCode === empCode) reasons.push(`Employee ID '${empCode}' already exists`);
+                if (dupInDb.email.toLowerCase() === email) reasons.push(`Email '${email}' already registered`);
+                if (dupInDb.phone === phone) reasons.push(`Mobile Number '${phone}' already exists`);
+                throw new Error(`Duplicate Data: ${reasons.join("; ")}`);
+              }
+
+              await prisma.employee.create({
+                data: {
+                  empCode,
+                  name,
+                  email,
+                  phone,
+                  designationId: desigOpt.id,
+                  designation: desigOpt.value,
+                  department,
+                  emergencyPhone: row.emergencyPhone ? String(row.emergencyPhone).trim() : null,
+                  vehicleNumber: row.vehicleNumber ? String(row.vehicleNumber).trim() : null,
+                  status: (row.status || "ACTIVE").toUpperCase(),
+                  territoryName: row.territoryName || null,
+                  createdBy: actor.loginId,
+                  createdByName: actor.name,
+                  modifiedBy: actor.loginId,
+                  modifiedName: actor.name,
+                },
+              });
+            } else {
+              await prisma.employee.upsert({
+                where: { empCode },
+                create: {
+                  empCode,
+                  name,
+                  email,
+                  phone,
+                  designationId: desigOpt.id,
+                  designation: desigOpt.value,
+                  department,
+                  emergencyPhone: row.emergencyPhone ? String(row.emergencyPhone).trim() : null,
+                  vehicleNumber: row.vehicleNumber ? String(row.vehicleNumber).trim() : null,
+                  status: (row.status || "ACTIVE").toUpperCase(),
+                  territoryName: row.territoryName || null,
+                  createdBy: actor.loginId,
+                  createdByName: actor.name,
+                  modifiedBy: actor.loginId,
+                  modifiedName: actor.name,
+                },
+                update: {
+                  name,
+                  email,
+                  phone,
+                  designationId: desigOpt.id,
+                  designation: desigOpt.value,
+                  department,
+                  emergencyPhone: row.emergencyPhone ? String(row.emergencyPhone).trim() : undefined,
+                  vehicleNumber: row.vehicleNumber ? String(row.vehicleNumber).trim() : undefined,
+                  status: row.status ? row.status.toUpperCase() : undefined,
+                  territoryName: row.territoryName || undefined,
+                  modifiedBy: actor.loginId,
+                  modifiedName: actor.name,
+                },
+              });
+            }
             successCount++;
             break;
           }

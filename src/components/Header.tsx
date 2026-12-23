@@ -104,8 +104,8 @@ export default function Header({ onOpenMobileMenu }: HeaderProps) {
             <Search className="h-4 w-4 text-indigo-500" />
           </button>
 
-          {/* Global Refresh Button */}
-          <RefreshButton label="Sync" />
+          {/* Global Sync Button */}
+          <RefreshButton label="Sync" mode="global" />
 
           {/* Light / Dark Mode Toggle */}
           <ThemeToggle />

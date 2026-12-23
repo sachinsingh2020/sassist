@@ -55,7 +55,7 @@ const navigationItems: NavItem[] = [
   { name: "Approval Workflows", href: "/approvals", icon: CheckCheck, moduleKey: "approvals" },
   { name: "Client / Lead Master", href: "/clients", icon: UserCheck, moduleKey: "clients" },
   { name: "Address Master", href: "/addresses", icon: Building2 },
-  { name: "Employee Hierarchy Master", href: "/employees", icon: Users, moduleKey: "employees" },
+  { name: "Employee Master", href: "/employees", icon: Users, moduleKey: "employees" },
   { name: "Product Catalog Master", href: "/products", icon: Package, moduleKey: "products" },
   { name: "Retail Outlets Master", href: "/retailers", icon: Store, moduleKey: "retailers" },
   { name: "Distributor Network", href: "/distributors", icon: Truck, moduleKey: "distributors" },

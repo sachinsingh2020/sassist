@@ -17,7 +17,7 @@ export interface SystemModuleDefinition {
 }
 
 export const SYSTEM_MODULES: SystemModuleDefinition[] = [
-  { key: "employees", label: "Employees Master & Org Tree", path: "/employees", group: "Workforce" },
+  { key: "employees", label: "Employee Master", path: "/employees", group: "Workforce" },
   { key: "clients", label: "Clients & Retailers Master", path: "/clients", group: "Commercial" },
   { key: "products", label: "Product Catalog & Pricing", path: "/products", group: "Commercial" },
   { key: "orders", label: "Secondary Sales Orders", path: "/orders", group: "Commercial" },

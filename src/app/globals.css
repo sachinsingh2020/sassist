@@ -3,23 +3,23 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: #F2F1ED;
-  --surface: #E9E7E1;
-  --foreground: #2C3036;
-  --muted: #6B7280;
-  --accent: #4A6B82;
-  --card-bg: #F2F1ED;
-  --card-border: #E9E7E1;
+  --background: #F4F3EF;
+  --surface: #D6D3CB;
+  --foreground: #1E2228;
+  --muted: #4B5563;
+  --accent: #3B5E78;
+  --card-bg: #FFFFFF;
+  --card-border: #CBD5E1;
 }
 
 .dark {
-  --background: #1E2024;
-  --surface: #26292E;
-  --foreground: #D6D9DE;
-  --muted: #868E9A;
-  --accent: #6E94B0;
-  --card-bg: #26292E;
-  --card-border: #32363E;
+  --background: #181A1E;
+  --surface: #23262C;
+  --foreground: #F1F5F9;
+  --muted: #9CA3AF;
+  --accent: #76A2C4;
+  --card-bg: #22252B;
+  --card-border: #3B4252;
 }
 
 @theme inline {
@@ -35,45 +35,40 @@ body {
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-/* Matte, Low-Glare Overrides (Max 4 Colors per Mode) */
+/* Crisp, Eye-Friendly Matte Surfaces with High Contrast */
 .matte-surface {
   background-color: var(--background);
   color: var(--foreground);
 }
 
 .matte-card {
-  background-color: #F7F6F2;
-  border-color: var(--surface);
-  color: var(--foreground);
-}
-.dark .matte-card {
-  background-color: var(--surface);
-  border-color: #32363E;
+  background-color: var(--card-bg);
+  border-color: var(--card-border);
   color: var(--foreground);
 }
 
 .matte-subtle {
-  background-color: var(--surface);
+  background-color: #E8E6DF;
   color: var(--foreground);
 }
 .dark .matte-subtle {
-  background-color: #202328;
+  background-color: #202329;
   color: var(--foreground);
 }
 
 .matte-accent-btn {
   background-color: var(--accent);
-  color: #F2F1ED;
+  color: #FFFFFF;
 }
 .matte-accent-btn:hover {
-  filter: brightness(1.06);
+  filter: brightness(1.08);
 }
 .dark .matte-accent-btn {
   background-color: var(--accent);
-  color: #1E2024;
+  color: #111317;
 }
 
-/* Eye-friendly matte scrollbar */
+/* Crisp Scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -82,12 +77,12 @@ body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #C9C6BE;
+  background: #94A3B8;
   border-radius: 9999px;
 }
 .dark ::-webkit-scrollbar-thumb {
-  background: #3A3E47;
+  background: #475569;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #9CA3AF;
+  background: #64748B;
 }

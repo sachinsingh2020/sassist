@@ -10,6 +10,8 @@ import { detectCircularHierarchy } from "@/lib/hierarchy";
 import { parseDatabaseError } from "@/lib/validationError";
 import { getCurrentActor } from "@/lib/actor";
 import { seedDefaultPicklists } from "@/actions/picklists";
+import { getEmployeeFieldConfigs } from "@/actions/fieldConfig";
+import { validateFieldValue } from "@/lib/employeeFieldRegistry";
 
 export interface EmployeeInput {
   empCode: string;
@@ -186,6 +188,8 @@ export async function getEmployeeStats() {
       leave: leaveCount,
       nly: nlyCount,
     },
+    presentUserIds: Array.from(presentUserIds),
+    approvedLeaveEmpIds: Array.from(approvedLeaveEmpIds),
   };
 }
 
@@ -225,7 +229,28 @@ export async function createEmployee(data: EmployeeInput) {
     const actor = await getCurrentActor();
     await seedDefaultPicklists();
 
-    // 1. Mandatory Fields Validation
+    // 1. Mandatory Fields & Dynamic Field Validation Rules (Validation Type + Max Length + Required on Create)
+    const fieldConfigs = await getEmployeeFieldConfigs();
+    const validationErrors: string[] = [];
+    for (const cfg of fieldConfigs) {
+      if (cfg.category === "AUDIT") continue;
+      let val: any = (data as any)[cfg.fieldKey];
+      if (cfg.fieldKey.startsWith("cf_")) {
+        val = data.customFields?.[cfg.fieldKey.slice(3)];
+      }
+      const err = validateFieldValue(
+        val,
+        cfg.validationType,
+        cfg.maxLength,
+        cfg.label,
+        cfg.showInCreateForm && cfg.requiredOnCreate
+      );
+      if (err) validationErrors.push(err);
+    }
+    if (validationErrors.length > 0) {
+      throw new Error("Validation Error: " + validationErrors.join(" "));
+    }
+
     if (!data.empCode?.trim()) throw new Error("Validation Error: Employee Code is required and cannot be empty.");
     if (!data.name?.trim()) throw new Error("Validation Error: Employee Name is required and cannot be empty.");
     if (!data.email?.trim()) throw new Error("Validation Error: Email Address is required and cannot be empty.");
@@ -370,6 +395,24 @@ export async function updateEmployee(id: string, data: Partial<EmployeeInput>) {
 
     const existing = await prisma.employee.findUnique({ where: { id } });
     if (!existing) throw new Error("Validation Error: Employee not found.");
+
+    // Enforce Validation Type & Max Length for updated fields
+    const fieldConfigs = await getEmployeeFieldConfigs();
+    const validationErrors: string[] = [];
+    for (const cfg of fieldConfigs) {
+      if (cfg.category === "AUDIT") continue;
+      let val: any = (data as any)[cfg.fieldKey];
+      if (cfg.fieldKey.startsWith("cf_")) {
+        val = data.customFields?.[cfg.fieldKey.slice(3)];
+      }
+      if (val !== undefined) {
+        const err = validateFieldValue(val, cfg.validationType, cfg.maxLength, cfg.label, false);
+        if (err) validationErrors.push(err);
+      }
+    }
+    if (validationErrors.length > 0) {
+      throw new Error("Validation Error: " + validationErrors.join(" "));
+    }
 
     // Strict Predefined Designation validation if designation is provided
     let resolvedDesignationId = existing.designationId;

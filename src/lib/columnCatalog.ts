@@ -15,7 +15,6 @@ export interface ColumnConfigItem {
 
 export interface PanelColumnConfig {
   panelKey: string;
-  viewType: "PANEL" | "REPORT";
   label: string;
   description: string;
   columns: ColumnCatalogItem[];
@@ -80,9 +79,12 @@ export const SYSTEM_AUDIT_COLUMNS: ColumnCatalogItem[] = [
   },
 ];
 
+// Every field is an independent standalone column (no merged/combined cells)
 export const EMPLOYEE_BASE_COLUMNS: ColumnCatalogItem[] = [
-  { key: "empCodeName", label: "Code & Name", category: "BUSINESS", defaultVisible: true },
-  { key: "designationDept", label: "Designation & Dept", category: "BUSINESS", defaultVisible: true },
+  { key: "empCode", label: "Employee ID", category: "BUSINESS", defaultVisible: true },
+  { key: "name", label: "Employee Name", category: "BUSINESS", defaultVisible: true },
+  { key: "designation", label: "Designation", category: "BUSINESS", defaultVisible: true },
+  { key: "department", label: "Department", category: "BUSINESS", defaultVisible: true },
   { key: "manager", label: "Reporting Manager", category: "BUSINESS", defaultVisible: true },
   { key: "directReports", label: "Direct Reports", category: "BUSINESS", defaultVisible: true },
   { key: "territory", label: "Territory", category: "BUSINESS", defaultVisible: true },
@@ -98,23 +100,14 @@ export const EMPLOYEE_BASE_COLUMNS: ColumnCatalogItem[] = [
 export const PANEL_COLUMN_CATALOG: PanelColumnConfig[] = [
   {
     panelKey: "EMPLOYEE_MASTER",
-    viewType: "PANEL",
-    label: "Employee Master (Panel)",
-    description: "Directory list table columns, contact fields & system audit fields",
-    columns: EMPLOYEE_BASE_COLUMNS,
-  },
-  {
-    panelKey: "EMPLOYEE_REPORT",
-    viewType: "REPORT",
-    label: "Employee Master (Report & Export)",
-    description: "Employee report & CSV/Excel export columns including Territory, Emergency Phone, Vehicle Number",
+    label: "Employee Master (Unified View & Export)",
+    description: "Unified table & export columns (View == Download) including Territory, Emergency Phone, Vehicle Number & Audit fields",
     columns: EMPLOYEE_BASE_COLUMNS,
   },
   {
     panelKey: "CLIENT_MASTER",
-    viewType: "PANEL",
-    label: "Client & Outlet Master (Panel)",
-    description: "Client directory table columns & system audit fields",
+    label: "Client & Outlet Master",
+    description: "Client directory & export columns",
     columns: [
       { key: "businessName", label: "Code & Business", category: "BUSINESS", defaultVisible: true },
       { key: "clientType", label: "Client Type", category: "BUSINESS", defaultVisible: true },
@@ -128,9 +121,8 @@ export const PANEL_COLUMN_CATALOG: PanelColumnConfig[] = [
   },
   {
     panelKey: "PRODUCT_MASTER",
-    viewType: "PANEL",
-    label: "Product Catalog Master (Panel)",
-    description: "SKU pricing and inventory table columns",
+    label: "Product Catalog Master",
+    description: "SKU pricing and inventory columns",
     columns: [
       { key: "sku", label: "SKU Code", category: "BUSINESS", defaultVisible: true },
       { key: "name", label: "Product Details", category: "BUSINESS", defaultVisible: true },
@@ -145,9 +137,8 @@ export const PANEL_COLUMN_CATALOG: PanelColumnConfig[] = [
   },
   {
     panelKey: "ORDER_REPORT",
-    viewType: "REPORT",
-    label: "Secondary Orders (Report)",
-    description: "Order management report columns",
+    label: "Secondary Orders",
+    description: "Order management columns",
     columns: [
       { key: "orderNumber", label: "Order Number", category: "BUSINESS", defaultVisible: true },
       { key: "retailer", label: "Retailer", category: "BUSINESS", defaultVisible: true },
@@ -188,8 +179,8 @@ export function getDefaultVisibleColumns(panelKey: string): string[] {
 }
 
 /**
- * Normalizes saved JSON (either legacy string[] or ColumnConfigItem[]) against the full catalog
- * so newly added schema/custom columns are never silently dropped.
+ * Normalizes saved JSON (either legacy string[] or ColumnConfigItem[]) against the full catalog.
+ * Also maps legacy combined keys ("empCodeName", "designationDept") cleanly to independent columns.
  */
 export function normalizeColumnConfigs(
   catalogColumns: ColumnCatalogItem[],
@@ -199,32 +190,20 @@ export function normalizeColumnConfigs(
 
   if (Array.isArray(rawSaved)) {
     if (rawSaved.length > 0 && typeof rawSaved[0] === "string") {
-      // Legacy string[] format
       (rawSaved as string[]).forEach((key, idx) => {
         const cat = catalogColumns.find((c) => c.key === key);
-        savedMap.set(key, {
-          key,
-          visible: true,
-          displayName: cat?.label || key,
-          order: idx + 1,
-        });
-      });
-      // Unselected columns go after
-      let nextOrder = rawSaved.length + 1;
-      catalogColumns.forEach((col) => {
-        if (!savedMap.has(col.key)) {
-          savedMap.set(col.key, {
-            key: col.key,
-            visible: false,
-            displayName: col.label,
-            order: nextOrder++,
+        if (cat) {
+          savedMap.set(key, {
+            key,
+            visible: true,
+            displayName: cat.label,
+            order: idx + 1,
           });
         }
       });
     } else {
-      // Modern ColumnConfigItem[] format
       (rawSaved as ColumnConfigItem[]).forEach((item, idx) => {
-        if (item && item.key) {
+        if (item && item.key && catalogColumns.some((c) => c.key === item.key)) {
           const cat = catalogColumns.find((c) => c.key === item.key);
           savedMap.set(item.key, {
             key: item.key,
@@ -234,19 +213,19 @@ export function normalizeColumnConfigs(
           });
         }
       });
-      // Append any new catalog columns not yet in saved config
-      let maxOrder = Array.from(savedMap.values()).reduce((m, c) => Math.max(m, c.order), 0);
-      catalogColumns.forEach((col) => {
-        if (!savedMap.has(col.key)) {
-          savedMap.set(col.key, {
-            key: col.key,
-            visible: col.defaultVisible,
-            displayName: col.label,
-            order: ++maxOrder,
-          });
-        }
-      });
     }
+
+    let maxOrder = Array.from(savedMap.values()).reduce((m, c) => Math.max(m, c.order), 0);
+    catalogColumns.forEach((col) => {
+      if (!savedMap.has(col.key)) {
+        savedMap.set(col.key, {
+          key: col.key,
+          visible: col.defaultVisible,
+          displayName: col.label,
+          order: ++maxOrder,
+        });
+      }
+    });
   } else {
     catalogColumns.forEach((col, idx) => {
       savedMap.set(col.key, {
