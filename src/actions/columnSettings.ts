@@ -3,109 +3,113 @@
 import { prisma } from "@/lib/prisma";
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
-import { getDefaultVisibleColumns } from "@/lib/columnCatalog";
+import {
+  PANEL_COLUMN_CATALOG,
+  ColumnCatalogItem,
+  ColumnConfigItem,
+  normalizeColumnConfigs,
+} from "@/lib/columnCatalog";
 
 /**
- * Resolve effective visible columns for a user on a given panel.
- * Priority Order (highest specificity wins):
- * 1. User-wise override (UserColumnPreference OR ColumnSettingRule with scope="USER")
- * 2. Designation-wise default (ColumnSettingRule with scope="DESIGNATION")
- * 3. Global default (ColumnSettingRule with scope="GLOBAL")
- * 4. Built-in default columns
+ * Dynamically merges active FieldDefinitions from DB into the panel's column catalog
+ * so fields like Emergency Phone or Vehicle Reg No (or any future custom fields)
+ * are never silently missing from Report or Panel Column Settings.
+ */
+export async function getFullCatalogForPanel(panelKey: string): Promise<ColumnCatalogItem[]> {
+  const basePanel = PANEL_COLUMN_CATALOG.find((p) => p.panelKey === panelKey);
+  const baseColumns = basePanel ? [...basePanel.columns] : [];
+
+  let moduleName: "EMPLOYEE" | "CLIENT" | "PRODUCT" | "ORDER" | null = null;
+  if (panelKey === "EMPLOYEE_MASTER" || panelKey === "EMPLOYEE_REPORT") moduleName = "EMPLOYEE";
+  else if (panelKey === "CLIENT_MASTER") moduleName = "CLIENT";
+  else if (panelKey === "PRODUCT_MASTER") moduleName = "PRODUCT";
+  else if (panelKey === "ORDER_REPORT") moduleName = "ORDER";
+
+  if (moduleName) {
+    const customDefs = await prisma.fieldDefinition.findMany({
+      where: { module: moduleName, isActive: true },
+      orderBy: [{ sortOrder: "asc" }, { label: "asc" }],
+    });
+
+    customDefs.forEach((def) => {
+      // Avoid duplicating if already mapped as a first-class column
+      if (def.name === "emergency_contact" && baseColumns.some((c) => c.key === "emergencyPhone")) return;
+      if (def.name === "territory_vehicle_no" && baseColumns.some((c) => c.key === "vehicleNumber")) return;
+
+      const customKey = `cf_${def.name}`;
+      if (!baseColumns.some((c) => c.key === customKey)) {
+        baseColumns.push({
+          key: customKey,
+          label: def.label,
+          category: "CUSTOM",
+          defaultVisible: def.showInList,
+          description: `Custom field (${def.dataType})`,
+        });
+      }
+    });
+  }
+
+  return baseColumns;
+}
+
+/**
+ * Fetch active column configuration for the currently logged-in user.
+ * No priority order: simply reads the user's active UserColumnPreference (which is
+ * overwritten whenever Global, Designation-wise, or User-wise is saved),
+ * falling back to Global rule or built-in defaults only if no preference exists yet.
  */
 export async function getEffectiveColumnsForCurrentUser(panelKey: string): Promise<{
+  columnConfigs: ColumnConfigItem[];
   visibleColumns: string[];
-  source: "USER_PREFERENCE" | "USER_RULE" | "DESIGNATION_RULE" | "GLOBAL_RULE" | "DEFAULT";
+  catalogColumns: ColumnCatalogItem[];
 }> {
   const cookieStore = await cookies();
   const userId = cookieStore.get("sassist_user_id")?.value;
+  const catalogColumns = await getFullCatalogForPanel(panelKey);
 
-  let designation: string | null = null;
-  if (userId) {
-    const emp = await prisma.employee.findFirst({
-      where: { OR: [{ userId }, { user: { id: userId } }] },
-      select: { designation: true },
-    });
-    designation = emp?.designation || null;
-  }
+  let rawSaved: any = null;
 
-  // 1a. Check per-user personal saved preference in DB
   if (userId) {
     const userPref = await prisma.userColumnPreference.findUnique({
       where: { userId_panelKey: { userId, panelKey } },
     });
-    if (userPref && Array.isArray(userPref.visibleColumns)) {
-      return {
-        visibleColumns: userPref.visibleColumns as string[],
-        source: "USER_PREFERENCE",
-      };
+    if (userPref) {
+      rawSaved = userPref.visibleColumns;
     }
+  }
 
-    // 1b. Check Admin User-wise rule
-    const userRule = await prisma.columnSettingRule.findUnique({
+  if (!rawSaved) {
+    const globalRule = await prisma.columnSettingRule.findUnique({
       where: {
         panelKey_scope_targetKey: {
           panelKey,
-          scope: "USER",
-          targetKey: userId,
+          scope: "GLOBAL",
+          targetKey: "GLOBAL",
         },
       },
     });
-    if (userRule && Array.isArray(userRule.visibleColumns)) {
-      return {
-        visibleColumns: userRule.visibleColumns as string[],
-        source: "USER_RULE",
-      };
+    if (globalRule) {
+      rawSaved = globalRule.visibleColumns;
     }
   }
 
-  // 2. Check Designation-wise default
-  if (designation) {
-    const desigRule = await prisma.columnSettingRule.findUnique({
-      where: {
-        panelKey_scope_targetKey: {
-          panelKey,
-          scope: "DESIGNATION",
-          targetKey: designation,
-        },
-      },
-    });
-    if (desigRule && Array.isArray(desigRule.visibleColumns)) {
-      return {
-        visibleColumns: desigRule.visibleColumns as string[],
-        source: "DESIGNATION_RULE",
-      };
-    }
-  }
+  const columnConfigs = normalizeColumnConfigs(catalogColumns, rawSaved);
+  const visibleColumns = columnConfigs.filter((c) => c.visible).map((c) => c.key);
 
-  // 3. Check Global default
-  const globalRule = await prisma.columnSettingRule.findUnique({
-    where: {
-      panelKey_scope_targetKey: {
-        panelKey,
-        scope: "GLOBAL",
-        targetKey: "GLOBAL",
-      },
-    },
-  });
-  if (globalRule && Array.isArray(globalRule.visibleColumns)) {
-    return {
-      visibleColumns: globalRule.visibleColumns as string[],
-      source: "GLOBAL_RULE",
-    };
-  }
-
-  // 4. Built-in fallback
   return {
-    visibleColumns: getDefaultVisibleColumns(panelKey),
-    source: "DEFAULT",
+    columnConfigs,
+    visibleColumns,
+    catalogColumns,
   };
 }
 
 /**
- * Save per-user column visibility permanently in DB mapped to their userId.
+ * Save per-user column visibility/order/displayName permanently in DB mapped to their userId.
  */
-export async function saveUserColumnPreference(panelKey: string, visibleColumns: string[]) {
+export async function saveUserColumnPreference(
+  panelKey: string,
+  columns: ColumnConfigItem[] | string[]
+) {
   const cookieStore = await cookies();
   const userId = cookieStore.get("sassist_user_id")?.value;
 
@@ -113,22 +117,25 @@ export async function saveUserColumnPreference(panelKey: string, visibleColumns:
     throw new Error("Authentication required to save column preferences.");
   }
 
+  const catalogColumns = await getFullCatalogForPanel(panelKey);
+  const normalized = normalizeColumnConfigs(catalogColumns, columns);
+
   const saved = await prisma.userColumnPreference.upsert({
     where: { userId_panelKey: { userId, panelKey } },
-    update: { visibleColumns },
+    update: { visibleColumns: normalized as any },
     create: {
       userId,
       panelKey,
-      visibleColumns,
+      visibleColumns: normalized as any,
     },
   });
 
   revalidatePath("/employees");
-  return { success: true, preference: saved };
+  return { success: true, preference: saved, columnConfigs: normalized };
 }
 
 /**
- * Reset user's personal column preference so they inherit Designation/Global defaults again.
+ * Reset user's personal column preference to Global or built-in defaults.
  */
 export async function resetUserColumnPreference(panelKey: string) {
   const cookieStore = await cookies();
@@ -145,7 +152,7 @@ export async function resetUserColumnPreference(panelKey: string) {
 }
 
 /**
- * Admin: Fetch all column setting rules across panels/scopes.
+ * Admin: Fetch all independently saved column setting rules across panels/scopes.
  */
 export async function getAllColumnSettingRules(panelKey?: string) {
   return await prisma.columnSettingRule.findMany({
@@ -155,23 +162,42 @@ export async function getAllColumnSettingRules(panelKey?: string) {
 }
 
 /**
- * Admin: Create or update a Global, Designation-wise, or User-wise column rule.
- * When scope === "USER", also updates UserColumnPreference so the user's view reflects the admin override immediately.
+ * Admin: Fetch full catalogs for all panels (including merged dynamic fields).
+ */
+export async function getAllPanelCatalogsWithCustomFields() {
+  const result: Record<string, ColumnCatalogItem[]> = {};
+  for (const panel of PANEL_COLUMN_CATALOG) {
+    result[panel.panelKey] = await getFullCatalogForPanel(panel.panelKey);
+  }
+  return result;
+}
+
+/**
+ * Admin: Save a Global, Designation-wise, or User-wise rule.
+ * - Independent Saved Configs: NEVER deletes or wipes saved rules of other scopes.
+ * - Overwrite Behavior:
+ *   1. Save Global -> Immediately overwrites active UserColumnPreference for ALL users.
+ *   2. Save Designation-wise -> Immediately overwrites active UserColumnPreference ONLY for users with that designation.
+ *   3. Save User-wise -> Immediately overwrites active UserColumnPreference ONLY for that specific user.
  */
 export async function upsertColumnSettingRule(data: {
   panelKey: string;
   scope: "GLOBAL" | "DESIGNATION" | "USER";
   targetKey: string;
   targetLabel?: string;
-  visibleColumns: string[];
+  columns: ColumnConfigItem[];
 }) {
   const cookieStore = await cookies();
   const actorId = cookieStore.get("sassist_user_id")?.value || "ADMIN";
 
   const normalizedKey = data.scope === "GLOBAL" ? "GLOBAL" : data.targetKey;
   const normalizedLabel =
-    data.scope === "GLOBAL" ? "All Employees (Global Default)" : data.targetLabel || data.targetKey;
+    data.scope === "GLOBAL" ? "All Employees (Global)" : data.targetLabel || data.targetKey;
 
+  const catalogColumns = await getFullCatalogForPanel(data.panelKey);
+  const normalizedColumns = normalizeColumnConfigs(catalogColumns, data.columns);
+
+  // 1. Save this scope's independent config in ColumnSettingRule (other scopes remain untouched)
   const rule = await prisma.columnSettingRule.upsert({
     where: {
       panelKey_scope_targetKey: {
@@ -181,7 +207,7 @@ export async function upsertColumnSettingRule(data: {
       },
     },
     update: {
-      visibleColumns: data.visibleColumns,
+      visibleColumns: normalizedColumns as any,
       targetLabel: normalizedLabel,
       updatedBy: actorId,
     },
@@ -190,43 +216,55 @@ export async function upsertColumnSettingRule(data: {
       scope: data.scope,
       targetKey: normalizedKey,
       targetLabel: normalizedLabel,
-      visibleColumns: data.visibleColumns,
+      visibleColumns: normalizedColumns as any,
       updatedBy: actorId,
     },
   });
 
-  // If Admin sets a User-wise override, sync it to UserColumnPreference so it wins over old personal preferences
-  if (data.scope === "USER" && normalizedKey) {
+  // 2. Immediately overwrite active UserColumnPreference for targeted users
+  let targetUserIds: string[] = [];
+
+  if (data.scope === "GLOBAL") {
+    const allUsers = await prisma.user.findMany({ select: { id: true } });
+    targetUserIds = allUsers.map((u) => u.id);
+  } else if (data.scope === "DESIGNATION") {
+    const matchingEmployees = await prisma.employee.findMany({
+      where: {
+        designation: { equals: normalizedKey, mode: "insensitive" },
+        userId: { not: null },
+      },
+      select: { userId: true },
+    });
+    targetUserIds = matchingEmployees.map((e) => e.userId!).filter(Boolean);
+  } else if (data.scope === "USER" && normalizedKey) {
+    targetUserIds = [normalizedKey];
+  }
+
+  for (const uid of targetUserIds) {
     await prisma.userColumnPreference.upsert({
-      where: { userId_panelKey: { userId: normalizedKey, panelKey: data.panelKey } },
-      update: { visibleColumns: data.visibleColumns },
+      where: { userId_panelKey: { userId: uid, panelKey: data.panelKey } },
+      update: { visibleColumns: normalizedColumns as any },
       create: {
-        userId: normalizedKey,
+        userId: uid,
         panelKey: data.panelKey,
-        visibleColumns: data.visibleColumns,
+        visibleColumns: normalizedColumns as any,
       },
     });
   }
 
   revalidatePath("/admin/column-settings");
   revalidatePath("/employees");
-  return { success: true, rule };
+  return { success: true, rule, affectedUsersCount: targetUserIds.length };
 }
 
 /**
- * Admin: Delete a column setting rule.
+ * Admin: Delete a saved column setting template rule (does not wipe other scopes).
  */
 export async function deleteColumnSettingRule(id: string) {
   const existing = await prisma.columnSettingRule.findUnique({ where: { id } });
   if (!existing) return { success: false };
 
   await prisma.columnSettingRule.delete({ where: { id } });
-
-  if (existing.scope === "USER" && existing.targetKey) {
-    await prisma.userColumnPreference.deleteMany({
-      where: { userId: existing.targetKey, panelKey: existing.panelKey },
-    });
-  }
 
   revalidatePath("/admin/column-settings");
   revalidatePath("/employees");

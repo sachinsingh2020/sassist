@@ -36,5 +36,6 @@ export const SYSTEM_MODULES: SystemModuleDefinition[] = [
   { key: "picklists", label: "Picklist Dropdown Masters", path: "/admin/picklists", group: "Administration" },
   { key: "custom_fields", label: "Custom Fields Designer", path: "/admin/custom-fields", group: "Administration" },
   { key: "column_settings", label: "Column & Report Settings", path: "/admin/column-settings", group: "Administration" },
+  { key: "master_rights", label: "Access & Master Rights", path: "/admin/master-rights", group: "Administration" },
   { key: "users", label: "User Credentials & Access Control", path: "/admin/users", group: "Administration" },
 ];

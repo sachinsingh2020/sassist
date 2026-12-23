@@ -3,17 +3,23 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
-  --card-bg: #ffffff;
-  --card-border: #e2e8f0;
+  --background: #F2F1ED;
+  --surface: #E9E7E1;
+  --foreground: #2C3036;
+  --muted: #6B7280;
+  --accent: #4A6B82;
+  --card-bg: #F2F1ED;
+  --card-border: #E9E7E1;
 }
 
 .dark {
-  --background: #0f172a;
-  --foreground: #f8fafc;
-  --card-bg: #1e293b;
-  --card-border: #334155;
+  --background: #1E2024;
+  --surface: #26292E;
+  --foreground: #D6D9DE;
+  --muted: #868E9A;
+  --accent: #6E94B0;
+  --card-bg: #26292E;
+  --card-border: #32363E;
 }
 
 @theme inline {
@@ -29,7 +35,45 @@ body {
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-/* Eye-friendly high contrast scrollbar */
+/* Matte, Low-Glare Overrides (Max 4 Colors per Mode) */
+.matte-surface {
+  background-color: var(--background);
+  color: var(--foreground);
+}
+
+.matte-card {
+  background-color: #F7F6F2;
+  border-color: var(--surface);
+  color: var(--foreground);
+}
+.dark .matte-card {
+  background-color: var(--surface);
+  border-color: #32363E;
+  color: var(--foreground);
+}
+
+.matte-subtle {
+  background-color: var(--surface);
+  color: var(--foreground);
+}
+.dark .matte-subtle {
+  background-color: #202328;
+  color: var(--foreground);
+}
+
+.matte-accent-btn {
+  background-color: var(--accent);
+  color: #F2F1ED;
+}
+.matte-accent-btn:hover {
+  filter: brightness(1.06);
+}
+.dark .matte-accent-btn {
+  background-color: var(--accent);
+  color: #1E2024;
+}
+
+/* Eye-friendly matte scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -38,12 +82,12 @@ body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: #C9C6BE;
   border-radius: 9999px;
 }
 .dark ::-webkit-scrollbar-thumb {
-  background: #475569;
+  background: #3A3E47;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #9CA3AF;
 }

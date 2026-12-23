@@ -102,8 +102,11 @@ model Employee {
   name                String
   email               String            @unique
   phone               String
+  designationId       String?
   designation         String            // Area Sales Manager, Sales Representative, Zonal Head, Regional Director
   department          String            @default("Field Sales")
+  emergencyPhone      String?
+  vehicleNumber       String?
   status              String            @default("ACTIVE") // ACTIVE, INACTIVE, ON_LEAVE, VACANT
   vacantPositionTitle String?
   vacatedAt           DateTime?
@@ -118,6 +121,10 @@ model Employee {
   user                User?             @relation(fields: [userId], references: [id])
   permissions         Json?             @default("{\"canView\":true,\"canCreate\":true,\"canEdit\":true,\"canDelete\":false,\"canImport\":false,\"canExport\":true,\"canAssign\":false,\"canTransfer\":false,\"isSuperAdmin\":false}")
   customFields        Json?             @default("{}")
+  createdBy           String?
+  createdByName       String?
+  modifiedBy          String?
+  modifiedName        String?
   delegationsGiven    DelegatedAccess[] @relation("DelegationsGiven")
   delegationsReceived DelegatedAccess[] @relation("DelegationsReceived")
   ownedClients        Client[]          @relation("ClientOwnership")
@@ -881,11 +888,11 @@ model PicklistOption {
 
 model ColumnSettingRule {
   id             String   @id @default(uuid())
-  panelKey       String   // e.g. EMPLOYEE_MASTER, CLIENT_MASTER, PRODUCT_MASTER
+  panelKey       String   // e.g. EMPLOYEE_MASTER, EMPLOYEE_REPORT, CLIENT_MASTER, PRODUCT_MASTER
   scope          String   // GLOBAL, DESIGNATION, USER
   targetKey      String   // "GLOBAL" for global, designation name, or userId/employeeId
   targetLabel    String?  // Human readable label e.g. "Area Sales Manager" or "Rajesh Sharma"
-  visibleColumns Json     // string[] of column keys
+  visibleColumns Json     // Array of { key, visible, displayName, order } or string[]
   updatedBy      String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
@@ -897,12 +904,29 @@ model ColumnSettingRule {
 model UserColumnPreference {
   id             String   @id @default(uuid())
   userId         String
-  panelKey       String   // e.g. EMPLOYEE_MASTER
-  visibleColumns Json     // string[] of column keys
+  panelKey       String   // e.g. EMPLOYEE_MASTER, EMPLOYEE_REPORT
+  visibleColumns Json     // Array of { key, visible, displayName, order } or string[]
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
   @@unique([userId, panelKey])
   @@index([userId])
+}
+
+model MasterAccessRight {
+  id                String   @id @default(uuid())
+  scope             String   // ROLE, DESIGNATION, USER
+  targetKey         String   // Role enum, designation name, or userId
+  targetLabel       String?
+  canAddDepartment  Boolean  @default(false)
+  canAddDesignation Boolean  @default(false)
+  canAddTerritory   Boolean  @default(false)
+  canAddClientType  Boolean  @default(false)
+  updatedBy         String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@unique([scope, targetKey])
+  @@index([scope])
 }
 

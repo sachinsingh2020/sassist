@@ -11,11 +11,11 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
 
   if (pathname === "/login") {
-    return <div className="min-h-screen bg-slate-50 dark:bg-slate-950">{children}</div>;
+    return <div className="min-h-screen bg-[#F2F1ED] dark:bg-[#1E2024] text-[#2C3036] dark:text-[#D6D9DE]">{children}</div>;
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-slate-50 dark:bg-slate-950">
+    <div className="flex h-screen overflow-hidden bg-[#F2F1ED] dark:bg-[#1E2024] text-[#2C3036] dark:text-[#D6D9DE]">
       {/* Desktop Sidebar (hidden on small screens) */}
       <div className="hidden md:flex md:shrink-0">
         <Sidebar onClose={() => {}} />
@@ -40,7 +40,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <Header onOpenMobileMenu={() => setMobileMenuOpen(true)} />
-        <main className="flex-1 overflow-y-auto bg-slate-50 dark:bg-slate-950 p-2 sm:p-3.5 pb-20 md:pb-4 transition-colors">
+        <main className="flex-1 overflow-y-auto bg-[#F2F1ED] dark:bg-[#1E2024] p-2 sm:p-3.5 pb-20 md:pb-4 transition-colors">
           <div className="w-full space-y-3">{children}</div>
         </main>
         {/* Mobile Thumb-Friendly Bottom Navigation */}

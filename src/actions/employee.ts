@@ -8,14 +8,19 @@ import { Role } from "@prisma/client";
 import { validateCustomFields, recordAuditLog } from "@/lib/customFields";
 import { detectCircularHierarchy } from "@/lib/hierarchy";
 import { parseDatabaseError } from "@/lib/validationError";
+import { getCurrentActor } from "@/lib/actor";
+import { seedDefaultPicklists } from "@/actions/picklists";
 
 export interface EmployeeInput {
   empCode: string;
   name: string;
   email: string;
   phone: string;
+  designationId?: string;
   designation: string;
   department?: string;
+  emergencyPhone?: string | null;
+  vehicleNumber?: string | null;
   status?: string; // ACTIVE, INACTIVE, ON_LEAVE, VACANT
   territoryId?: string | null;
   territoryName?: string | null;
@@ -217,12 +222,33 @@ export async function getEmployeeById(id: string) {
 
 export async function createEmployee(data: EmployeeInput) {
   try {
+    const actor = await getCurrentActor();
+    await seedDefaultPicklists();
+
     // 1. Mandatory Fields Validation
     if (!data.empCode?.trim()) throw new Error("Validation Error: Employee Code is required and cannot be empty.");
     if (!data.name?.trim()) throw new Error("Validation Error: Employee Name is required and cannot be empty.");
     if (!data.email?.trim()) throw new Error("Validation Error: Email Address is required and cannot be empty.");
     if (!data.phone?.trim()) throw new Error("Validation Error: Phone Number is required and cannot be empty.");
     if (!data.designation?.trim()) throw new Error("Validation Error: Designation is required and cannot be empty.");
+
+    // Strict Predefined Designation Master Validation (no free-text allowed)
+    const desigOption = await prisma.picklistOption.findFirst({
+      where: {
+        category: "DESIGNATION",
+        isActive: true,
+        OR: [
+          ...(data.designationId ? [{ id: data.designationId }] : []),
+          { value: { equals: data.designation.trim(), mode: "insensitive" } },
+          { label: { equals: data.designation.trim(), mode: "insensitive" } },
+        ],
+      },
+    });
+    if (!desigOption) {
+      throw new Error(
+        `Validation Error: Designation '${data.designation}' is not a valid predefined master designation. Please select an existing designation.`
+      );
+    }
 
     // 2. Email & Code Uniqueness Check
     const existingCode = await prisma.employee.findUnique({ where: { empCode: data.empCode.trim().toUpperCase() } });
@@ -256,14 +282,21 @@ export async function createEmployee(data: EmployeeInput) {
         name: data.name.trim(),
         email: data.email.trim().toLowerCase(),
         phone: data.phone.trim(),
-        designation: data.designation.trim(),
+        designationId: desigOption.id,
+        designation: desigOption.value,
         department: data.department?.trim() || "Field Sales",
+        emergencyPhone: data.emergencyPhone?.trim() || (customFieldsData?.emergency_contact ? String(customFieldsData.emergency_contact) : null),
+        vehicleNumber: data.vehicleNumber?.trim() || (customFieldsData?.territory_vehicle_no ? String(customFieldsData.territory_vehicle_no) : null),
         status: data.status || "ACTIVE",
         territoryId: data.territoryId || null,
         territoryName: data.territoryName || null,
         managerId: data.managerId || null,
         effectiveStartDate: data.effectiveStartDate ? new Date(data.effectiveStartDate) : new Date(),
         effectiveEndDate: data.effectiveEndDate ? new Date(data.effectiveEndDate) : null,
+        createdBy: actor.loginId,
+        createdByName: actor.name,
+        modifiedBy: actor.loginId,
+        modifiedName: actor.name,
         permissions: data.permissions || {
           canView: true,
           canCreate: true,
@@ -317,6 +350,8 @@ export async function createEmployee(data: EmployeeInput) {
       entityType: "EMPLOYEE",
       entityId: employee.id,
       action: "CREATE",
+      actorEmail: actor.email,
+      actorName: actor.name,
       newValues: employee,
       reason: `Registered employee ${employee.name} (${employee.empCode}) as ${employee.designation}`,
     });
@@ -330,8 +365,35 @@ export async function createEmployee(data: EmployeeInput) {
 
 export async function updateEmployee(id: string, data: Partial<EmployeeInput>) {
   try {
+    const actor = await getCurrentActor();
+    await seedDefaultPicklists();
+
     const existing = await prisma.employee.findUnique({ where: { id } });
     if (!existing) throw new Error("Validation Error: Employee not found.");
+
+    // Strict Predefined Designation validation if designation is provided
+    let resolvedDesignationId = existing.designationId;
+    let resolvedDesignation = existing.designation;
+    if (data.designation !== undefined || data.designationId !== undefined) {
+      const targetDesig = (data.designation || "").trim();
+      const desigOption = await prisma.picklistOption.findFirst({
+        where: {
+          category: "DESIGNATION",
+          isActive: true,
+          OR: [
+            ...(data.designationId ? [{ id: data.designationId }] : []),
+            ...(targetDesig ? [{ value: { equals: targetDesig, mode: "insensitive" as const } }, { label: { equals: targetDesig, mode: "insensitive" as const } }] : []),
+          ],
+        },
+      });
+      if (!desigOption) {
+        throw new Error(
+          `Validation Error: Designation '${targetDesig || data.designationId}' is not a valid predefined master designation.`
+        );
+      }
+      resolvedDesignationId = desigOption.id;
+      resolvedDesignation = desigOption.value;
+    }
 
     // Check unique constraints if updated
     if (data.empCode && data.empCode.trim().toUpperCase() !== existing.empCode) {
@@ -368,13 +430,28 @@ export async function updateEmployee(id: string, data: Partial<EmployeeInput>) {
         name: data.name ? data.name.trim() : existing.name,
         email: data.email ? data.email.trim().toLowerCase() : existing.email,
         phone: data.phone ? data.phone.trim() : existing.phone,
-        designation: data.designation ? data.designation.trim() : existing.designation,
+        designationId: resolvedDesignationId,
+        designation: resolvedDesignation,
         department: data.department ? data.department.trim() : existing.department,
+        emergencyPhone:
+          data.emergencyPhone !== undefined
+            ? data.emergencyPhone?.trim() || null
+            : customFieldsData?.emergency_contact
+            ? String(customFieldsData.emergency_contact)
+            : existing.emergencyPhone,
+        vehicleNumber:
+          data.vehicleNumber !== undefined
+            ? data.vehicleNumber?.trim() || null
+            : customFieldsData?.territory_vehicle_no
+            ? String(customFieldsData.territory_vehicle_no)
+            : existing.vehicleNumber,
         status: data.status !== undefined ? data.status : existing.status,
         territoryId: data.territoryId !== undefined ? data.territoryId : existing.territoryId,
         territoryName: data.territoryName !== undefined ? data.territoryName : existing.territoryName,
         managerId: data.managerId !== undefined ? data.managerId : existing.managerId,
         effectiveStartDate: data.effectiveStartDate ? new Date(data.effectiveStartDate) : existing.effectiveStartDate,
+        modifiedBy: actor.loginId,
+        modifiedName: actor.name,
         permissions: data.permissions !== undefined ? (data.permissions as any) : (existing.permissions as any),
         customFields: customFieldsData as any,
       },
@@ -401,9 +478,11 @@ export async function updateEmployee(id: string, data: Partial<EmployeeInput>) {
       entityType: "EMPLOYEE",
       entityId: id,
       action: "UPDATE",
+      actorEmail: actor.email,
+      actorName: actor.name,
       oldValues: existing,
       newValues: updated,
-      reason: `Updated employee profile for ${updated.name}`,
+      reason: `Updated employee profile for ${updated.name} by ${actor.name}`,
     });
 
     revalidatePath("/employees");
@@ -418,6 +497,7 @@ export async function updateEmployee(id: string, data: Partial<EmployeeInput>) {
  * records, direct reporting structure, and ownership audit trail.
  */
 export async function markPositionVacant(employeeId: string, reason: string) {
+  const actor = await getCurrentActor();
   const existing = await prisma.employee.findUnique({
     where: { id: employeeId },
     include: { directReports: true },
@@ -431,6 +511,8 @@ export async function markPositionVacant(employeeId: string, reason: string) {
       status: "VACANT",
       vacantPositionTitle: existing.designation,
       vacatedAt: new Date(),
+      modifiedBy: actor.loginId,
+      modifiedName: actor.name,
     },
   });
 
@@ -438,6 +520,8 @@ export async function markPositionVacant(employeeId: string, reason: string) {
     entityType: "EMPLOYEE",
     entityId: employeeId,
     action: "VACATE_POSITION",
+    actorEmail: actor.email,
+    actorName: actor.name,
     oldValues: existing,
     newValues: updated,
     reason: `Position '${existing.designation}' marked as VACANT. Reason: ${reason}. ${existing.directReports.length} direct reports preserved.`,
@@ -581,6 +665,7 @@ export async function toggleEmployeeStatus(
   newStatus: "ACTIVE" | "INACTIVE" | "VACANT" | "ON_LEAVE",
   reason?: string
 ) {
+  const actor = await getCurrentActor();
   const existing = await prisma.employee.findUnique({
     where: { id: employeeId },
     include: { directReports: true },
@@ -588,7 +673,11 @@ export async function toggleEmployeeStatus(
 
   if (!existing) throw new Error("Employee not found.");
 
-  const updateData: any = { status: newStatus };
+  const updateData: any = {
+    status: newStatus,
+    modifiedBy: actor.loginId,
+    modifiedName: actor.name,
+  };
   if (newStatus === "VACANT") {
     updateData.vacantPositionTitle = existing.designation;
     updateData.vacatedAt = new Date();
@@ -605,9 +694,11 @@ export async function toggleEmployeeStatus(
     entityType: "EMPLOYEE",
     entityId: employeeId,
     action: "STATUS_CHANGE",
+    actorEmail: actor.email,
+    actorName: actor.name,
     oldValues: { status: existing.status },
     newValues: { status: newStatus },
-    reason: reason || `Status manually changed from ${existing.status} to ${newStatus}`,
+    reason: reason || `Status manually changed from ${existing.status} to ${newStatus} by ${actor.name}`,
   });
 
   revalidatePath("/employees");

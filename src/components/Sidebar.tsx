@@ -33,6 +33,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Columns3,
+  KeyRound,
 } from "lucide-react";
 
 interface NavItem {
@@ -68,6 +69,7 @@ const navigationItems: NavItem[] = [
   { name: "Picklist Dropdowns", href: "/admin/picklists", icon: ListOrdered, moduleKey: "picklists" },
   { name: "Dynamic Field Builder", href: "/admin/custom-fields", icon: Sliders, moduleKey: "custom_fields" },
   { name: "Column & Report Settings", href: "/admin/column-settings", icon: Columns3, moduleKey: "column_settings" },
+  { name: "Access & Master Rights", href: "/admin/master-rights", icon: KeyRound, moduleKey: "master_rights" },
   { name: "User Credentials & RBAC", href: "/admin/users", icon: Shield, moduleKey: "users" },
 ];
 

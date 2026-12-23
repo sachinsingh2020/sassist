@@ -49,7 +49,13 @@ import {
   saveUserColumnPreference,
   resetUserColumnPreference,
 } from "@/actions/columnSettings";
-import { PANEL_COLUMN_CATALOG, getDefaultVisibleColumns } from "@/lib/columnCatalog";
+import {
+  ColumnCatalogItem,
+  ColumnConfigItem,
+  getDefaultColumnConfigs,
+} from "@/lib/columnCatalog";
+import MasterSelectWithAdd, { MasterOptionItem } from "@/components/MasterSelectWithAdd";
+import type { MasterRightsDTO } from "@/actions/masterRights";
 import ExportButton from "@/components/ExportButton";
 import RefreshButton from "@/components/RefreshButton";
 import MasterDataControls, {
@@ -87,8 +93,11 @@ interface EmployeeClientProps {
   fieldDefinitions?: FieldDefinitionDTO[];
   designationOptions?: Array<{ id: string; label: string; value: string }>;
   departmentOptions?: Array<{ id: string; label: string; value: string }>;
-  initialVisibleColumns?: string[];
-  columnConfigSource?: string;
+  territoryOptions?: Array<{ id: string; label: string; value: string }>;
+  initialColumnConfigs?: ColumnConfigItem[];
+  initialReportColumnConfigs?: ColumnConfigItem[];
+  catalogColumns?: ColumnCatalogItem[];
+  masterRights?: MasterRightsDTO;
 }
 
 export default function EmployeeClient({
@@ -97,34 +106,56 @@ export default function EmployeeClient({
   fieldDefinitions = [],
   designationOptions = [],
   departmentOptions = [],
-  initialVisibleColumns,
-  columnConfigSource = "DEFAULT",
+  territoryOptions = [],
+  initialColumnConfigs,
+  initialReportColumnConfigs,
+  catalogColumns = [],
+  masterRights = {
+    canAddDepartment: false,
+    canAddDesignation: false,
+    canAddTerritory: false,
+    canAddClientType: false,
+  },
 }: EmployeeClientProps) {
   const { canWrite } = useAuth();
   const writable = canWrite("employees");
 
-  const employeeColumnCatalog = useMemo(
-    () => PANEL_COLUMN_CATALOG.find((p) => p.panelKey === "EMPLOYEE_MASTER")?.columns || [],
-    []
+  const [designationList, setDesignationList] = useState<MasterOptionItem[]>(designationOptions);
+  const [departmentList, setDepartmentList] = useState<MasterOptionItem[]>(departmentOptions);
+  const [territoryList, setTerritoryList] = useState<MasterOptionItem[]>(territoryOptions);
+
+  const [columnConfigs, setColumnConfigs] = useState<ColumnConfigItem[]>(
+    initialColumnConfigs && initialColumnConfigs.length > 0
+      ? initialColumnConfigs
+      : getDefaultColumnConfigs("EMPLOYEE_MASTER")
   );
-  const [visibleColumns, setVisibleColumns] = useState<string[]>(
-    initialVisibleColumns && initialVisibleColumns.length > 0
-      ? initialVisibleColumns
-      : getDefaultVisibleColumns("EMPLOYEE_MASTER")
+  const reportColumnConfigs = useMemo(
+    () =>
+      initialReportColumnConfigs && initialReportColumnConfigs.length > 0
+        ? initialReportColumnConfigs
+        : columnConfigs,
+    [initialReportColumnConfigs, columnConfigs]
   );
-  const [columnsSource, setColumnsSource] = useState(columnConfigSource);
+
+  const orderedVisibleColumns = useMemo(
+    () => [...columnConfigs].filter((c) => c.visible).sort((a, b) => a.order - b.order),
+    [columnConfigs]
+  );
+
+  const visibleColumns = useMemo(
+    () => orderedVisibleColumns.map((c) => c.key),
+    [orderedVisibleColumns]
+  );
+
   const [columnsPopoverOpen, setColumnsPopoverOpen] = useState(false);
   const [savingColumns, setSavingColumns] = useState(false);
   const [collapsedNodeIds, setCollapsedNodeIds] = useState<Set<string>>(new Set());
 
-  const isColVisible = (key: string) => visibleColumns.includes(key);
-
   const handleToggleColumn = async (colKey: string) => {
-    const next = visibleColumns.includes(colKey)
-      ? visibleColumns.filter((k) => k !== colKey)
-      : [...visibleColumns, colKey];
-    setVisibleColumns(next);
-    setColumnsSource("USER_PREFERENCE");
+    const next = columnConfigs.map((c) =>
+      c.key === colKey ? { ...c, visible: !c.visible } : c
+    );
+    setColumnConfigs(next);
     setSavingColumns(true);
     try {
       await saveUserColumnPreference("EMPLOYEE_MASTER", next);
@@ -139,9 +170,8 @@ export default function EmployeeClient({
     setSavingColumns(true);
     try {
       const res = await resetUserColumnPreference("EMPLOYEE_MASTER");
-      if (res.success && "visibleColumns" in res && res.visibleColumns) {
-        setVisibleColumns(res.visibleColumns);
-        setColumnsSource(res.source || "DEFAULT");
+      if (res.success && "columnConfigs" in res && res.columnConfigs) {
+        setColumnConfigs(res.columnConfigs);
       }
     } catch (err) {
       console.error("Failed to reset column preference:", err);
@@ -291,8 +321,11 @@ export default function EmployeeClient({
     name: "",
     email: "",
     phone: "",
+    designationId: "",
     designation: "Area Sales Manager",
     department: "Field Sales",
+    emergencyPhone: "",
+    vehicleNumber: "",
     status: "ACTIVE",
     territoryName: "",
     managerId: "",
@@ -304,15 +337,19 @@ export default function EmployeeClient({
   // Open Create Modal
   const handleOpenCreate = () => {
     setEditingEmployee(null);
+    const defaultDesig = designationList[0];
     setFormState({
       empCode: `EMP-${(employees.length + 101).toString()}`,
       name: "",
       email: "",
       phone: "",
-      designation: "Sales Representative",
-      department: "Field Sales",
+      designationId: defaultDesig?.id || "",
+      designation: defaultDesig?.value || "Sales Representative",
+      department: departmentList[0]?.value || "Field Sales",
+      emergencyPhone: "",
+      vehicleNumber: "",
       status: "ACTIVE",
-      territoryName: "Mumbai Central",
+      territoryName: territoryList[0]?.value || "",
       managerId: employees[0]?.id || "",
     });
     setCustomFields({});
@@ -323,13 +360,17 @@ export default function EmployeeClient({
   // Open Edit Modal
   const handleOpenEdit = (emp: any) => {
     setEditingEmployee(emp);
+    const matchedDesig = designationList.find((d) => d.value === emp.designation);
     setFormState({
       empCode: emp.empCode,
       name: emp.name,
       email: emp.email,
       phone: emp.phone,
+      designationId: emp.designationId || matchedDesig?.id || "",
       designation: emp.designation,
       department: emp.department,
+      emergencyPhone: emp.emergencyPhone || emp.customFields?.emergency_contact || "",
+      vehicleNumber: emp.vehicleNumber || emp.customFields?.territory_vehicle_no || "",
       status: emp.status,
       territoryName: emp.territoryName || "",
       managerId: emp.managerId || "",
@@ -521,22 +562,88 @@ export default function EmployeeClient({
   const handleExpandAll = () => setCollapsedNodeIds(new Set());
   const handleCollapseAll = () => setCollapsedNodeIds(new Set(allParentIds));
 
+  // Helper to resolve any column's display value for an employee (used in both Table & Export)
+  const getEmployeeColumnValue = (emp: any, key: string): string => {
+    switch (key) {
+      case "empCodeName":
+        return `${emp.empCode} - ${emp.name}`;
+      case "designationDept":
+        return `${emp.designation} (${emp.department})`;
+      case "manager":
+        return emp.manager ? `${emp.manager.name} (${emp.manager.empCode})` : "Executive Level (Top)";
+      case "directReports":
+        return `${emp.directReports?.length || 0}`;
+      case "territory":
+        return emp.territoryName || "—";
+      case "phone":
+        return emp.phone || "—";
+      case "email":
+        return emp.email || "—";
+      case "emergencyPhone":
+        return emp.emergencyPhone || emp.customFields?.emergency_contact || "—";
+      case "vehicleNumber":
+        return emp.vehicleNumber || emp.customFields?.territory_vehicle_no || "—";
+      case "effectiveStartDate":
+        return emp.effectiveStartDate ? new Date(emp.effectiveStartDate).toLocaleDateString("en-IN") : "—";
+      case "status":
+        return emp.status || "—";
+      case "sys_id":
+        return emp.id;
+      case "sys_createdBy":
+        return emp.createdByName || emp.createdBy || "—";
+      case "sys_createdAt":
+        return emp.createdAt ? new Date(emp.createdAt).toLocaleString("en-IN") : "—";
+      case "sys_updatedBy":
+        return emp.modifiedBy || "—";
+      case "sys_modifiedName":
+        return emp.modifiedName || "—";
+      case "sys_updatedAt":
+        return emp.updatedAt ? new Date(emp.updatedAt).toLocaleString("en-IN") : "—";
+      case "sys_isActive":
+        return emp.status === "ACTIVE" && emp.user?.isActive !== false ? "TRUE" : "FALSE";
+      case "sys_lastLoginAt":
+        return emp.user?.lastLoginAt ? new Date(emp.user.lastLoginAt).toLocaleString("en-IN") : "Never";
+      default:
+        if (key.startsWith("cf_")) {
+          const fieldName = key.slice(3);
+          const val = emp.customFields?.[fieldName];
+          return val !== undefined && val !== null && val !== "" ? String(val) : "—";
+        }
+        return emp[key] !== undefined && emp[key] !== null ? String(emp[key]) : "—";
+    }
+  };
+
+  // Export Sync: Strictly export filteredEmployees with Report's visible columns, order, and custom displayName headers
+  const exportData = useMemo(() => {
+    const activeReportCols = [...reportColumnConfigs]
+      .filter((c) => c.visible)
+      .sort((a, b) => a.order - b.order);
+
+    return filteredEmployees.map((emp) => {
+      const row: Record<string, any> = {};
+      activeReportCols.forEach((col) => {
+        row[col.displayName || col.key] = getEmployeeColumnValue(emp, col.key);
+      });
+      return row;
+    });
+  }, [filteredEmployees, reportColumnConfigs]);
+
   return (
     <div className="w-full space-y-3">
       {/* Header Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-[#E9E7E1] dark:border-[#32363E]">
         <div className="flex items-center gap-2.5">
-          <span className="p-2 rounded-xl bg-gradient-to-tr from-rose-500 to-indigo-600 text-white shadow-md shadow-rose-500/20">
+          <span className="p-2 rounded-xl bg-[#4A6B82] dark:bg-[#6E94B0] text-[#F2F1ED] dark:text-[#1E2024]">
             <Users className="w-5 h-5" />
           </span>
-          <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+          <h1 className="text-lg sm:text-xl font-bold tracking-tight text-[#2C3036] dark:text-[#D6D9DE]">
             Employee Master & Reporting Hierarchy
           </h1>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
           <RefreshButton label="Refresh" />
-          <ExportButton data={filteredEmployees} filename="employee_directory.csv" label="Export Staff" />
+          <ExportButton data={exportData} filename="employee_directory.csv" label="Export Staff" />
 
           {/* View Toggle */}
           <div className="flex rounded-lg border border-slate-200 dark:border-slate-800 p-0.5 bg-slate-100 dark:bg-slate-950">
@@ -589,100 +696,73 @@ export default function EmployeeClient({
         </div>
       )}
 
-      {/* KPI Stats Bar (4 Cards) */}
+      {/* KPI Stats Bar (4 Cards - Matte Low-Glare Theme) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
-        <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 shadow-xs">
-          <div className="text-xs font-semibold text-slate-500">Total Headcount</div>
-          <div className="text-2xl font-black text-slate-900 dark:text-slate-100 mt-0.5">
+        <div className="p-3.5 rounded-xl border border-[#E9E7E1] dark:border-[#32363E] bg-[#F7F6F2] dark:bg-[#26292E]">
+          <div className="text-xs font-semibold text-[#6B7280] dark:text-[#868E9A]">Total Headcount</div>
+          <div className="text-2xl font-black text-[#2C3036] dark:text-[#D6D9DE] mt-0.5">
             {stats.total.toLocaleString()}
           </div>
-          <div className="text-[11px] text-slate-400 mt-0.5">Across All Departments</div>
+          <div className="text-[11px] text-[#6B7280] dark:text-[#868E9A] mt-0.5">Across All Departments</div>
         </div>
 
-        <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 shadow-xs">
-          <div className="text-xs font-semibold text-slate-500">Active Field Force</div>
-          <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5">
+        <div className="p-3.5 rounded-xl border border-[#E9E7E1] dark:border-[#32363E] bg-[#F7F6F2] dark:bg-[#26292E]">
+          <div className="text-xs font-semibold text-[#6B7280] dark:text-[#868E9A]">Active Field Force</div>
+          <div className="text-2xl font-black text-[#4A6B82] dark:text-[#6E94B0] mt-0.5">
             {stats.active.toLocaleString()}
           </div>
-          <div className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-0.5 font-medium">
+          <div className="text-[11px] text-[#6B7280] dark:text-[#868E9A] mt-0.5 font-medium">
             Operational Reps & ASMs
           </div>
         </div>
 
-        <div className="p-3.5 rounded-xl border border-amber-200 dark:border-amber-900/40 bg-amber-50/40 dark:bg-amber-950/20 shadow-xs">
-          <div className="text-xs font-semibold text-amber-700 dark:text-amber-400">
+        <div className="p-3.5 rounded-xl border border-[#E9E7E1] dark:border-[#32363E] bg-[#F7F6F2] dark:bg-[#26292E]">
+          <div className="text-xs font-semibold text-[#6B7280] dark:text-[#868E9A]">
             Vacant Positions
           </div>
-          <div className="text-2xl font-black text-amber-600 dark:text-amber-400 mt-0.5">
+          <div className="text-2xl font-black text-[#2C3036] dark:text-[#D6D9DE] mt-0.5">
             {stats.vacant.toLocaleString()}
           </div>
-          <div className="text-[11px] text-amber-700 dark:text-amber-300 mt-0.5">
+          <div className="text-[11px] text-[#6B7280] dark:text-[#868E9A] mt-0.5">
             Ready for Replacement
           </div>
         </div>
 
-        <div className="p-3.5 rounded-xl border border-rose-200/80 dark:border-rose-900/40 bg-rose-50/30 dark:bg-rose-950/20 shadow-xs">
-          <div className="text-xs font-semibold text-rose-700 dark:text-rose-400">Deactivated</div>
-          <div className="text-2xl font-black text-rose-600 dark:text-rose-400 mt-0.5">
+        <div className="p-3.5 rounded-xl border border-[#E9E7E1] dark:border-[#32363E] bg-[#F7F6F2] dark:bg-[#26292E]">
+          <div className="text-xs font-semibold text-[#6B7280] dark:text-[#868E9A]">Deactivated</div>
+          <div className="text-2xl font-black text-[#2C3036] dark:text-[#D6D9DE] mt-0.5">
             {(stats.deactivated ?? 0).toLocaleString()}
           </div>
-          <div className="text-[11px] text-rose-600/80 dark:text-rose-400/80 mt-0.5">
+          <div className="text-[11px] text-[#6B7280] dark:text-[#868E9A] mt-0.5">
             Deactivated / Inactive Staff
           </div>
         </div>
       </div>
 
-      {/* Today's Real-Time Attendance Status Strip */}
+      {/* Today's Real-Time Attendance Status Strip (Matte Muted Boxes) */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-        <div className="flex items-center justify-between px-3 py-2 rounded-xl border border-purple-200 dark:border-purple-900/50 bg-purple-50/50 dark:bg-purple-950/20">
-          <div>
-            <div className="text-[10px] font-bold uppercase tracking-wider text-purple-700 dark:text-purple-400">MGMT</div>
-            <div className="text-[10px] text-purple-600/80 dark:text-purple-300/70">Not marked today</div>
+        {[
+          { label: "MGMT", sub: "Not marked today", val: stats.attendance?.mgmt ?? 0 },
+          { label: "Present", sub: "Marked today", val: stats.attendance?.present ?? 0 },
+          { label: "Absent", sub: "Absent today", val: stats.attendance?.absent ?? 0 },
+          { label: "Leave", sub: "Approved leave", val: stats.attendance?.leave ?? 0 },
+          { label: "NLY", sub: "Not Logged In Yet", val: stats.attendance?.nly ?? 0 },
+        ].map((box) => (
+          <div
+            key={box.label}
+            className="flex items-center justify-between px-3 py-2 rounded-xl border border-[#E9E7E1] dark:border-[#32363E] bg-[#E9E7E1]/60 dark:bg-[#26292E]"
+          >
+            <div>
+              <div className="text-[10px] font-bold uppercase tracking-wider text-[#4A6B82] dark:text-[#6E94B0]">
+                {box.label}
+              </div>
+              <div className="text-[10px] text-[#6B7280] dark:text-[#868E9A]">{box.sub}</div>
+            </div>
+            <span className="text-lg font-black font-mono text-[#2C3036] dark:text-[#D6D9DE]">
+              {box.val}
+            </span>
           </div>
-          <span className="text-lg font-black font-mono text-purple-700 dark:text-purple-300">
-            {stats.attendance?.mgmt ?? 0}
-          </span>
-        </div>
-
-        <div className="flex items-center justify-between px-3 py-2 rounded-xl border border-emerald-200 dark:border-emerald-900/50 bg-emerald-50/50 dark:bg-emerald-950/20">
-          <div>
-            <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Present</div>
-            <div className="text-[10px] text-emerald-600/80 dark:text-emerald-300/70">Marked today</div>
-          </div>
-          <span className="text-lg font-black font-mono text-emerald-700 dark:text-emerald-300">
-            {stats.attendance?.present ?? 0}
-          </span>
-        </div>
-
-        <div className="flex items-center justify-between px-3 py-2 rounded-xl border border-rose-200 dark:border-rose-900/50 bg-rose-50/50 dark:bg-rose-950/20">
-          <div>
-            <div className="text-[10px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400">Absent</div>
-            <div className="text-[10px] text-rose-600/80 dark:text-rose-300/70">Absent today</div>
-          </div>
-          <span className="text-lg font-black font-mono text-rose-700 dark:text-rose-300">
-            {stats.attendance?.absent ?? 0}
-          </span>
-        </div>
-
-        <div className="flex items-center justify-between px-3 py-2 rounded-xl border border-blue-200 dark:border-blue-900/50 bg-blue-50/50 dark:bg-blue-950/20">
-          <div>
-            <div className="text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-400">Leave</div>
-            <div className="text-[10px] text-blue-600/80 dark:text-blue-300/70">Approved leave</div>
-          </div>
-          <span className="text-lg font-black font-mono text-blue-700 dark:text-blue-300">
-            {stats.attendance?.leave ?? 0}
-          </span>
-        </div>
-
-        <div className="col-span-2 sm:col-span-1 flex items-center justify-between px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-900/50 bg-amber-50/50 dark:bg-amber-950/20">
-          <div>
-            <div className="text-[10px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400">NLY</div>
-            <div className="text-[10px] text-amber-600/80 dark:text-amber-300/70">Not Logged In Yet</div>
-          </div>
-          <span className="text-lg font-black font-mono text-amber-700 dark:text-amber-300">
-            {stats.attendance?.nly ?? 0}
-          </span>
-        </div>
+        ))}
       </div>
 
       {/* Master Data Controls: 3 Views (Active default), Inline Filtering, Sorting, DB-Backed Columns Toggle */}
@@ -731,78 +811,55 @@ export default function EmployeeClient({
               </button>
 
               {columnsPopoverOpen && (
-                <div className="absolute right-0 mt-1.5 w-72 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl z-40 p-3 text-xs space-y-2.5">
-                  <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800">
+                <div className="absolute right-0 mt-1.5 w-80 rounded-2xl bg-[#F7F6F2] dark:bg-[#26292E] border border-[#E9E7E1] dark:border-[#32363E] shadow-xl z-40 p-3 text-xs space-y-2.5">
+                  <div className="flex items-center justify-between pb-2 border-b border-[#E9E7E1] dark:border-[#32363E]">
                     <div>
-                      <div className="font-bold text-slate-900 dark:text-slate-100">Table Columns</div>
-                      <div className="text-[10px] text-slate-400">
-                        {savingColumns ? "Saving to database..." : `Saved (${columnsSource.replace(/_/g, " ")})`}
+                      <div className="font-bold text-[#2C3036] dark:text-[#D6D9DE]">Table Columns</div>
+                      <div className="text-[10px] text-[#6B7280] dark:text-[#868E9A]">
+                        {savingColumns ? "Saving to database..." : "Saved to your account"}
                       </div>
                     </div>
                     <button
                       type="button"
                       onClick={() => setColumnsPopoverOpen(false)}
-                      className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400"
+                      className="p-1 rounded hover:bg-[#E9E7E1] dark:hover:bg-[#1E2024] text-[#6B7280]"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
                   </div>
 
-                  <div className="max-h-72 overflow-y-auto space-y-3 pr-1">
-                    <div>
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                        Business Columns
-                      </div>
-                      <div className="space-y-1">
-                        {employeeColumnCatalog
-                          .filter((c) => c.category === "BUSINESS")
-                          .map((col) => (
-                            <label
-                              key={col.key}
-                              className="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer select-none"
-                            >
-                              <input
-                                type="checkbox"
-                                checked={visibleColumns.includes(col.key)}
-                                onChange={() => handleToggleColumn(col.key)}
-                                className="rounded text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5"
-                              />
-                              <span className="text-slate-700 dark:text-slate-200">{col.label}</span>
-                            </label>
-                          ))}
-                      </div>
-                    </div>
-
-                    <div>
-                      <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-500 mb-1">
-                        System & Audit Columns
-                      </div>
-                      <div className="space-y-1">
-                        {employeeColumnCatalog
-                          .filter((c) => c.category === "SYSTEM")
-                          .map((col) => (
-                            <label
-                              key={col.key}
-                              className="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer select-none"
-                            >
-                              <input
-                                type="checkbox"
-                                checked={visibleColumns.includes(col.key)}
-                                onChange={() => handleToggleColumn(col.key)}
-                                className="rounded text-indigo-600 focus:ring-indigo-500 h-3.5 w-3.5"
-                              />
-                              <span className="text-slate-700 dark:text-slate-200">{col.label}</span>
-                            </label>
-                          ))}
-                      </div>
-                    </div>
+                  <div className="max-h-72 overflow-y-auto space-y-1.5 pr-1">
+                    {columnConfigs.map((col) => {
+                      const cat = catalogColumns.find((c) => c.key === col.key);
+                      return (
+                        <label
+                          key={col.key}
+                          className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg hover:bg-[#E9E7E1]/60 dark:hover:bg-[#1E2024] cursor-pointer select-none"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={col.visible}
+                              onChange={() => handleToggleColumn(col.key)}
+                              className="rounded accent-[#4A6B82] h-3.5 w-3.5 shrink-0"
+                            />
+                            <span className="text-[#2C3036] dark:text-[#D6D9DE] truncate">
+                              {col.displayName}
+                            </span>
+                          </div>
+                          <span className="text-[9px] uppercase font-mono text-[#6B7280] dark:text-[#868E9A] shrink-0">
+                            {cat?.category || "COL"}
+                          </span>
+                        </label>
+                      );
+                    })}
                   </div>
 
-                  <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                  <div className="pt-2 border-t border-[#E9E7E1] dark:border-[#32363E] flex items-center justify-between">
                     <button
                       type="button"
                       onClick={handleResetColumns}
-                      className="inline-flex items-center gap-1 text-[11px] text-slate-500 hover:text-rose-600"
+                      className="inline-flex items-center gap-1 text-[11px] text-[#6B7280] hover:text-[#2C3036] dark:text-[#868E9A]"
                     >
                       <RotateCcw className="w-3 h-3" />
                       Reset to Default
@@ -810,7 +867,7 @@ export default function EmployeeClient({
                     <button
                       type="button"
                       onClick={() => setColumnsPopoverOpen(false)}
-                      className="px-2.5 py-1 text-[11px] font-semibold bg-indigo-600 text-white rounded-lg"
+                      className="px-2.5 py-1 text-[11px] font-semibold bg-[#4A6B82] dark:bg-[#6E94B0] text-[#F2F1ED] dark:text-[#1E2024] rounded-lg"
                     >
                       Done
                     </button>
@@ -828,206 +885,125 @@ export default function EmployeeClient({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-                  {isColVisible("empCodeName") && (
-                    <SortableTh columnKey="name" label="Code & Name" currentSort={currentSort} onSort={setCurrentSort} />
-                  )}
-                  {isColVisible("designationDept") && (
-                    <SortableTh columnKey="designation" label="Designation & Dept" currentSort={currentSort} onSort={setCurrentSort} />
-                  )}
-                  {isColVisible("manager") && (
-                    <SortableTh columnKey="managerId" label="Reporting Manager" currentSort={currentSort} onSort={setCurrentSort} />
-                  )}
-                  {isColVisible("directReports") && <th className="px-4 py-3">Direct Reports</th>}
-                  {isColVisible("territory") && (
-                    <SortableTh columnKey="territoryName" label="Territory" currentSort={currentSort} onSort={setCurrentSort} />
-                  )}
-                  {isColVisible("phone") && (
-                    <SortableTh columnKey="phone" label="Phone" currentSort={currentSort} onSort={setCurrentSort} />
-                  )}
-                  <DynamicTableHeaders fields={fieldDefinitions} />
-                  {isColVisible("status") && (
-                    <SortableTh columnKey="status" label="Status" currentSort={currentSort} onSort={setCurrentSort} />
-                  )}
-                  {isColVisible("sys_id") && <th className="px-4 py-3">System ID</th>}
-                  {isColVisible("sys_createdBy") && <th className="px-4 py-3">Created By</th>}
-                  {isColVisible("sys_createdAt") && (
-                    <SortableTh columnKey="createdAt" label="Created Date" currentSort={currentSort} onSort={setCurrentSort} />
-                  )}
-                  {isColVisible("sys_updatedBy") && <th className="px-4 py-3">Modified By</th>}
-                  {isColVisible("sys_updatedAt") && (
-                    <SortableTh columnKey="updatedAt" label="Modified Date" currentSort={currentSort} onSort={setCurrentSort} />
-                  )}
-                  {isColVisible("sys_isActive") && <th className="px-4 py-3">Is Active</th>}
-                  {isColVisible("sys_lastLoginAt") && <th className="px-4 py-3">Last Login</th>}
+                <tr className="border-b border-[#E9E7E1] dark:border-[#32363E] bg-[#E9E7E1]/60 dark:bg-[#26292E] text-[11px] font-semibold text-[#6B7280] dark:text-[#868E9A] uppercase tracking-wider">
+                  {orderedVisibleColumns.map((col) => {
+                    const sortKeyMap: Record<string, string> = {
+                      empCodeName: "name",
+                      designationDept: "designation",
+                      manager: "managerId",
+                      territory: "territoryName",
+                      phone: "phone",
+                      email: "email",
+                      status: "status",
+                      sys_createdAt: "createdAt",
+                      sys_updatedAt: "updatedAt",
+                    };
+                    const sortField = sortKeyMap[col.key];
+                    if (sortField) {
+                      return (
+                        <SortableTh
+                          key={col.key}
+                          columnKey={sortField}
+                          label={col.displayName}
+                          currentSort={currentSort}
+                          onSort={setCurrentSort}
+                        />
+                      );
+                    }
+                    return (
+                      <th key={col.key} className="px-4 py-3 whitespace-nowrap">
+                        {col.displayName}
+                      </th>
+                    );
+                  })}
                   <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
+              <tbody className="divide-y divide-[#E9E7E1] dark:divide-[#32363E] text-xs bg-[#F7F6F2] dark:bg-[#1E2024]">
                 {filteredEmployees.map((emp) => (
                   <tr
                     key={emp.id}
-                    className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition"
+                    className="hover:bg-[#E9E7E1]/40 dark:hover:bg-[#26292E]/70 transition"
                   >
-                    {/* Code & Name */}
-                    {isColVisible("empCodeName") && (
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono text-[11px] font-bold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/50 px-1.5 py-0.5 rounded">
-                            {emp.empCode}
-                          </span>
-                          <div
-                            onClick={() => handleOpenDetail(emp.id)}
-                            className="font-semibold text-slate-900 dark:text-slate-100 hover:text-rose-600 cursor-pointer"
-                          >
-                            {emp.name}
-                          </div>
-                        </div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">{emp.email}</div>
-                      </td>
-                    )}
-
-                    {/* Designation & Dept */}
-                    {isColVisible("designationDept") && (
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-slate-800 dark:text-slate-200">
-                          {emp.designation}
-                        </div>
-                        <div className="text-[11px] text-slate-500">{emp.department}</div>
-                      </td>
-                    )}
-
-                    {/* Reporting Manager */}
-                    {isColVisible("manager") && (
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        {emp.manager ? (
-                          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-900/50">
-                            <span className="font-semibold">{emp.manager.name}</span>
-                            <span className="text-[10px] opacity-70 font-mono">
-                              ({emp.manager.empCode})
+                    {orderedVisibleColumns.map((col) => {
+                      if (col.key === "empCodeName") {
+                        return (
+                          <td key={col.key} className="px-4 py-3">
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono text-[11px] font-bold text-[#4A6B82] dark:text-[#6E94B0] bg-[#4A6B82]/10 dark:bg-[#6E94B0]/15 px-1.5 py-0.5 rounded">
+                                {emp.empCode}
+                              </span>
+                              <div
+                                onClick={() => handleOpenDetail(emp.id)}
+                                className="font-semibold text-[#2C3036] dark:text-[#D6D9DE] hover:text-[#4A6B82] dark:hover:text-[#6E94B0] cursor-pointer"
+                              >
+                                {emp.name}
+                              </div>
+                            </div>
+                            <div className="text-[11px] text-[#6B7280] dark:text-[#868E9A] mt-0.5">{emp.email}</div>
+                          </td>
+                        );
+                      }
+                      if (col.key === "designationDept") {
+                        return (
+                          <td key={col.key} className="px-4 py-3">
+                            <div className="font-medium text-[#2C3036] dark:text-[#D6D9DE]">
+                              {emp.designation}
+                            </div>
+                            <div className="text-[11px] text-[#6B7280] dark:text-[#868E9A]">{emp.department}</div>
+                          </td>
+                        );
+                      }
+                      if (col.key === "manager") {
+                        return (
+                          <td key={col.key} className="px-4 py-3 whitespace-nowrap">
+                            {emp.manager ? (
+                              <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-[#4A6B82]/10 dark:bg-[#6E94B0]/15 text-[#4A6B82] dark:text-[#6E94B0] border border-[#4A6B82]/20">
+                                <span className="font-semibold">{emp.manager.name}</span>
+                                <span className="text-[10px] opacity-75 font-mono">
+                                  ({emp.manager.empCode})
+                                </span>
+                              </div>
+                            ) : (
+                              <span className="text-[#6B7280] dark:text-[#868E9A] text-[11px] italic">
+                                Executive Level (Top)
+                              </span>
+                            )}
+                          </td>
+                        );
+                      }
+                      if (col.key === "directReports") {
+                        return (
+                          <td key={col.key} className="px-4 py-3 whitespace-nowrap">
+                            {emp.directReports && emp.directReports.length > 0 ? (
+                              <span className="inline-flex items-center gap-1 font-mono font-semibold text-[11px] text-[#2C3036] dark:text-[#D6D9DE] bg-[#E9E7E1] dark:bg-[#26292E] px-2 py-0.5 rounded-full">
+                                <Users className="w-3 h-3 text-[#4A6B82] dark:text-[#6E94B0]" />
+                                {emp.directReports.length} Reports
+                              </span>
+                            ) : (
+                              <span className="text-[#6B7280] dark:text-[#868E9A] text-[11px]">Individual Contributor</span>
+                            )}
+                          </td>
+                        );
+                      }
+                      if (col.key === "status") {
+                        return (
+                          <td key={col.key} className="px-4 py-3 whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#4A6B82]/10 dark:bg-[#6E94B0]/15 text-[#2C3036] dark:text-[#D6D9DE]">
+                              {emp.status}
                             </span>
-                          </div>
-                        ) : (
-                          <span className="text-slate-400 text-[11px] italic">
-                            Executive Level (Top)
-                          </span>
-                        )}
-                      </td>
-                    )}
-
-                    {/* Direct Reports Count */}
-                    {isColVisible("directReports") && (
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        {emp.directReports && emp.directReports.length > 0 ? (
-                          <span className="inline-flex items-center gap-1 font-mono font-semibold text-[11px] text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-full">
-                            <Users className="w-3 h-3 text-slate-500" />
-                            {emp.directReports.length} Reports
-                          </span>
-                        ) : (
-                          <span className="text-slate-400 text-[11px]">Individual Contributor</span>
-                        )}
-                      </td>
-                    )}
-
-                    {/* Territory */}
-                    {isColVisible("territory") && (
-                      <td className="px-4 py-3 whitespace-nowrap text-slate-700 dark:text-slate-300">
-                        {emp.territoryName ? (
-                          <span className="flex items-center gap-1">
-                            <MapPin className="w-3 h-3 text-slate-400" />
-                            {emp.territoryName}
-                          </span>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
-                      </td>
-                    )}
-
-                    {/* Phone */}
-                    {isColVisible("phone") && (
-                      <td className="px-4 py-3 whitespace-nowrap text-slate-600 dark:text-slate-300 font-mono text-[11px]">
-                        {emp.phone || "—"}
-                      </td>
-                    )}
-
-                    {/* Dynamic Custom Columns */}
-                    <DynamicTableRowCells
-                      fields={fieldDefinitions}
-                      customFields={emp.customFields}
-                    />
-
-                    {/* Status Badge */}
-                    {isColVisible("status") && (
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        {emp.status === "ACTIVE" && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300">
-                            <CheckCircle2 className="w-3 h-3 text-emerald-500" /> Active
-                          </span>
-                        )}
-                        {emp.status === "VACANT" && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300 animate-pulse">
-                            <AlertTriangle className="w-3 h-3 text-amber-500" /> Vacant Position
-                          </span>
-                        )}
-                        {emp.status === "ON_LEAVE" && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-300">
-                            <Clock className="w-3 h-3 text-blue-500" /> On Leave
-                          </span>
-                        )}
-                        {emp.status === "INACTIVE" && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400">
-                            <XCircle className="w-3 h-3 text-slate-400" /> Inactive
-                          </span>
-                        )}
-                      </td>
-                    )}
-
-                    {/* Optional System / Audit Columns */}
-                    {isColVisible("sys_id") && (
-                      <td className="px-4 py-3 whitespace-nowrap font-mono text-[10px] text-slate-400">
-                        {emp.id}
-                      </td>
-                    )}
-                    {isColVisible("sys_createdBy") && (
-                      <td className="px-4 py-3 whitespace-nowrap text-[11px] text-slate-500">
-                        {emp.createdBy || "System"}
-                      </td>
-                    )}
-                    {isColVisible("sys_createdAt") && (
-                      <td className="px-4 py-3 whitespace-nowrap text-[11px] text-slate-500 font-mono">
-                        {emp.createdAt ? new Date(emp.createdAt).toLocaleString("en-IN") : "—"}
-                      </td>
-                    )}
-                    {isColVisible("sys_updatedBy") && (
-                      <td className="px-4 py-3 whitespace-nowrap text-[11px] text-slate-500">
-                        {emp.updatedBy || "System"}
-                      </td>
-                    )}
-                    {isColVisible("sys_updatedAt") && (
-                      <td className="px-4 py-3 whitespace-nowrap text-[11px] text-slate-500 font-mono">
-                        {emp.updatedAt ? new Date(emp.updatedAt).toLocaleString("en-IN") : "—"}
-                      </td>
-                    )}
-                    {isColVisible("sys_isActive") && (
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
-                            emp.status === "ACTIVE" && emp.user?.isActive !== false
-                              ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300"
-                              : "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300"
-                          }`}
+                          </td>
+                        );
+                      }
+                      return (
+                        <td
+                          key={col.key}
+                          className="px-4 py-3 whitespace-nowrap text-[#2C3036] dark:text-[#D6D9DE] text-[11px]"
                         >
-                          {emp.status === "ACTIVE" && emp.user?.isActive !== false ? "TRUE" : "FALSE"}
-                        </span>
-                      </td>
-                    )}
-                    {isColVisible("sys_lastLoginAt") && (
-                      <td className="px-4 py-3 whitespace-nowrap text-[11px] text-slate-500 font-mono">
-                        {emp.user?.lastLoginAt
-                          ? new Date(emp.user.lastLoginAt).toLocaleString("en-IN")
-                          : "Never"}
-                      </td>
-                    )}
+                          {getEmployeeColumnValue(emp, col.key)}
+                        </td>
+                      );
+                    })}
 
                     {/* Actions */}
                     <td className="px-4 py-3 text-right whitespace-nowrap">
@@ -1266,79 +1242,47 @@ export default function EmployeeClient({
                   />
                 </div>
 
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                      Designation <span className="text-rose-500">*</span>
-                    </label>
-                    <a
-                      href="/admin/picklists"
-                      target="_blank"
-                      className="text-[10px] text-indigo-500 hover:underline"
-                    >
-                      + Manage Picklists
-                    </a>
-                  </div>
-                  <input
-                    type="text"
-                    list="designation-options-list"
-                    required
-                    value={formState.designation}
-                    placeholder="Area Sales Manager"
-                    onChange={(e) => setFormState({ ...formState, designation: e.target.value })}
-                    className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
-                  />
-                  <datalist id="designation-options-list">
-                    {designationOptions.map((opt) => (
-                      <option key={opt.id} value={opt.value} />
-                    ))}
-                  </datalist>
-                </div>
+                <MasterSelectWithAdd
+                  label="Designation"
+                  category="DESIGNATION"
+                  required
+                  value={formState.designation}
+                  options={designationList}
+                  canAdd={masterRights.canAddDesignation}
+                  onChange={(val, opt) =>
+                    setFormState({
+                      ...formState,
+                      designation: val,
+                      designationId: opt?.id || "",
+                    })
+                  }
+                  onOptionAdded={(newOpt) =>
+                    setDesignationList((prev) => [...prev, newOpt])
+                  }
+                />
 
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
-                      Department
-                    </label>
-                    <a
-                      href="/admin/picklists"
-                      target="_blank"
-                      className="text-[10px] text-indigo-500 hover:underline"
-                    >
-                      + Manage Picklists
-                    </a>
-                  </div>
-                  <select
-                    value={formState.department}
-                    onChange={(e) => setFormState({ ...formState, department: e.target.value })}
-                    className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-2"
-                  >
-                    {departmentOptions.length > 0 ? (
-                      departmentOptions.map((opt) => (
-                        <option key={opt.id} value={opt.value}>
-                          {opt.label}
-                        </option>
-                      ))
-                    ) : (
-                      <>
-                        <option value="Field Sales">Field Sales</option>
-                        <option value="Key Accounts">Key Accounts</option>
-                        <option value="Trade Marketing">Trade Marketing</option>
-                        <option value="Logistics & Supply">Logistics & Supply</option>
-                      </>
-                    )}
-                  </select>
-                </div>
+                <MasterSelectWithAdd
+                  label="Department"
+                  category="DEPARTMENT"
+                  required
+                  value={formState.department}
+                  options={departmentList}
+                  canAdd={masterRights.canAddDepartment}
+                  onChange={(val) => setFormState({ ...formState, department: val })}
+                  onOptionAdded={(newOpt) =>
+                    setDepartmentList((prev) => [...prev, newOpt])
+                  }
+                />
 
                 {/* Reporting Manager (With Cycle Prevention) */}
-                <div className="sm:col-span-2 p-3 rounded-xl border border-indigo-100 dark:border-indigo-900/40 bg-indigo-50/30 dark:bg-indigo-950/20">
-                  <label className="block text-xs font-semibold text-indigo-950 dark:text-indigo-200 mb-1">
+                <div className="sm:col-span-2 p-3 rounded-xl border border-[#E9E7E1] dark:border-[#32363E] bg-[#E9E7E1]/40 dark:bg-[#1E2024]">
+                  <label className="block text-xs font-semibold text-[#2C3036] dark:text-[#D6D9DE] mb-1">
                     Reporting Manager (Hierarchy Head)
                   </label>
                   <select
                     value={formState.managerId}
                     onChange={(e) => setFormState({ ...formState, managerId: e.target.value })}
-                    className="w-full text-xs rounded-lg border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-950 p-2"
+                    className="w-full text-xs rounded-lg border border-[#E9E7E1] dark:border-[#32363E] bg-[#F2F1ED] dark:bg-[#26292E] text-[#2C3036] dark:text-[#D6D9DE] p-2"
                   >
                     <option value="">-- No Manager (Top Level Executive) --</option>
                     {employees
@@ -1349,21 +1293,46 @@ export default function EmployeeClient({
                         </option>
                       ))}
                   </select>
-                  <p className="text-[10px] text-indigo-600 dark:text-indigo-400 mt-1">
+                  <p className="text-[10px] text-[#6B7280] dark:text-[#868E9A] mt-1">
                     Protected by cycle detection: self-reporting or circular reporting (A → B → A) is strictly blocked.
                   </p>
                 </div>
 
+                <MasterSelectWithAdd
+                  label="Assigned Territory"
+                  category="TERRITORY_ZONE"
+                  value={formState.territoryName}
+                  options={territoryList}
+                  canAdd={masterRights.canAddTerritory}
+                  onChange={(val) => setFormState({ ...formState, territoryName: val })}
+                  onOptionAdded={(newOpt) =>
+                    setTerritoryList((prev) => [...prev, newOpt])
+                  }
+                />
+
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Assigned Territory
+                  <label className="block text-xs font-semibold text-[#2C3036] dark:text-[#D6D9DE] mb-1">
+                    Emergency Phone
+                  </label>
+                  <input
+                    type="tel"
+                    value={formState.emergencyPhone}
+                    placeholder="+91 98203 99999"
+                    onChange={(e) => setFormState({ ...formState, emergencyPhone: e.target.value })}
+                    className="w-full text-xs rounded-lg border border-[#E9E7E1] dark:border-[#32363E] bg-[#F2F1ED] dark:bg-[#1E2024] text-[#2C3036] dark:text-[#D6D9DE] px-3 py-2"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#2C3036] dark:text-[#D6D9DE] mb-1">
+                    Vehicle Number
                   </label>
                   <input
                     type="text"
-                    value={formState.territoryName}
-                    placeholder="e.g. Mumbai Central"
-                    onChange={(e) => setFormState({ ...formState, territoryName: e.target.value })}
-                    className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
+                    value={formState.vehicleNumber}
+                    placeholder="MH-01-AX-9988"
+                    onChange={(e) => setFormState({ ...formState, vehicleNumber: e.target.value })}
+                    className="w-full text-xs rounded-lg border border-[#E9E7E1] dark:border-[#32363E] bg-[#F2F1ED] dark:bg-[#1E2024] text-[#2C3036] dark:text-[#D6D9DE] px-3 py-2"
                   />
                 </div>
 
