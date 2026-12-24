@@ -542,55 +542,8 @@ export default function SchemesClient({
         </div>
       )}
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">Live Promotions</span>
-            <span className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600">
-              <CheckCircle2 className="h-4 w-4" />
-            </span>
-          </div>
-          <p className="text-xl font-bold text-slate-900 mt-2">{totalActive}</p>
-          <span className="text-[11px] text-emerald-600 font-medium">Active in Order Pad</span>
-        </div>
-
-        <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">Pending Approvals</span>
-            <span className="p-1.5 rounded-lg bg-amber-50 text-amber-600">
-              <Clock className="h-4 w-4" />
-            </span>
-          </div>
-          <p className="text-xl font-bold text-slate-900 mt-2">{pendingCount}</p>
-          <span className="text-[11px] text-amber-600 font-medium">Requires Commercial Sign-off</span>
-        </div>
-
-        <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">Total Schemes</span>
-            <span className="p-1.5 rounded-lg bg-rose-50 text-rose-600">
-              <Tag className="h-4 w-4" />
-            </span>
-          </div>
-          <p className="text-xl font-bold text-slate-900 mt-2">{schemes.length}</p>
-          <span className="text-[11px] text-slate-500">In trade repository</span>
-        </div>
-
-        <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">Order Applications</span>
-            <span className="p-1.5 rounded-lg bg-indigo-50 text-indigo-600">
-              <ShoppingCart className="h-4 w-4" />
-            </span>
-          </div>
-          <p className="text-xl font-bold text-slate-900 mt-2">{totalApplications}</p>
-          <span className="text-[11px] text-indigo-600 font-medium">Transactions benefited</span>
-        </div>
-      </div>
-
-      {/* Master Data Controls: 3 Views, Dynamic Filter Panel, Sorting Controls, Filter Chips */}
-      <div className="space-y-3">
+      {/* Sticky Master Data Controls */}
+      <div className="sticky top-0 z-20 bg-[#F4F3EF] dark:bg-[#181A1E] py-2 space-y-2.5 border-b border-slate-300/80 dark:border-slate-700/80">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200">
             <button

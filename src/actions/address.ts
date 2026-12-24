@@ -3,9 +3,11 @@
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { validateCustomFields, recordAuditLog } from "@/lib/customFields";
+import { getCurrentCmpId } from "@/lib/actor";
+import { getEffectiveMasterRightsForCurrentUser } from "@/actions/masterRights";
 
 export interface AddressInput {
-  addressLine1: string;
+  addressLine1?: string;
   addressLine2?: string | null;
   country?: string;
   state: string;
@@ -33,7 +35,8 @@ export async function getAddresses(params?: {
   city?: string;
   status?: string;
 }) {
-  const where: any = {};
+  const cmpid = await getCurrentCmpId();
+  const where: any = { cmpid };
 
   if (params?.status && params.status !== "ALL") {
     where.status = params.status;
@@ -120,11 +123,15 @@ export async function checkAddressDuplicate(
 }
 
 export async function createAddress(data: AddressInput) {
-  // 1. Mandatory validation
-  if (!data.addressLine1?.trim()) throw new Error("Address Line 1 is required.");
+  const cmpid = await getCurrentCmpId();
+  // 1. Mandatory validation (simplified common fields: State, City, Pincode)
   if (!data.state?.trim()) throw new Error("State is required.");
   if (!data.city?.trim()) throw new Error("City is required.");
   if (!data.pincode?.trim()) throw new Error("Pincode is required.");
+
+  const effectiveLine1 =
+    data.addressLine1?.trim() ||
+    `${data.city.trim()}, ${data.state.trim()} - ${data.pincode.trim()}`;
 
   // 2. Indian Pincode format check (6 digits)
   const pinRegex = /^[1-9][0-9]{5}$/;
@@ -133,10 +140,10 @@ export async function createAddress(data: AddressInput) {
   }
 
   // 3. Duplicate Prevention Rule
-  const dup = await checkAddressDuplicate(data.addressLine1, data.pincode, data.city);
+  const dup = await checkAddressDuplicate(effectiveLine1, data.pincode, data.city);
   if (dup) {
     throw new Error(
-      `Duplicate address detected: Record with same Line 1 and Pincode already exists (${dup.id}).`
+      `Duplicate address detected: Record with same City and Pincode already exists (${dup.id}).`
     );
   }
 
@@ -150,11 +157,12 @@ export async function createAddress(data: AddressInput) {
     customFieldsData = valResult.sanitizedValues;
   }
 
-  // 5. DB creation
+  // 5. DB creation (common location fields only; lat/lng omitted)
   const address = await prisma.address.create({
     data: {
-      addressLine1: data.addressLine1.trim(),
-      addressLine2: data.addressLine2?.trim() || null,
+      cmpid,
+      addressLine1: effectiveLine1,
+      addressLine2: null,
       country: data.country?.trim() || "India",
       state: data.state.trim(),
       stateCode: data.stateCode?.trim().toUpperCase() || null,
@@ -169,8 +177,8 @@ export async function createAddress(data: AddressInput) {
       route: data.route?.trim() || null,
       beat: data.beat?.trim() || null,
       deliveryArea: data.deliveryArea?.trim() || null,
-      lat: data.lat !== undefined && data.lat !== null && !isNaN(Number(data.lat)) ? Number(data.lat) : null,
-      lng: data.lng !== undefined && data.lng !== null && !isNaN(Number(data.lng)) ? Number(data.lng) : null,
+      lat: null,
+      lng: null,
       status: data.status || "ACTIVE",
       customFields: customFieldsData,
     },
@@ -361,15 +369,39 @@ export async function bulkInsertAddresses(records: AddressInput[]) {
 }
 
 /**
- * Provides unified State, City, Town, Territory, and Taluka options
+ * Permission-gated quick creation of Address Master entry from other panels' dropdowns.
+ */
+export async function createQuickAddressFromDropdown(data: {
+  zone?: string;
+  state: string;
+  city: string;
+  pincode: string;
+}) {
+  const rights = await getEffectiveMasterRightsForCurrentUser();
+  if (!rights.canAddAddress) {
+    throw new Error("Permission Denied: You do not have rights to add new Address Master entries.");
+  }
+  return createAddress({
+    zone: data.zone || null,
+    state: data.state,
+    city: data.city,
+    pincode: data.pincode,
+    status: "ACTIVE",
+  });
+}
+
+/**
+ * Provides unified Zone, State, City, Town, Territory, and Taluka options
  * directly from Address Master for synced dropdowns across all panels.
  */
 export async function getAddressGeoOptions() {
+  const cmpid = await getCurrentCmpId();
   const rows = await prisma.address.findMany({
-    where: { status: "ACTIVE" },
+    where: { cmpid, status: "ACTIVE" },
     select: {
       id: true,
       country: true,
+      zone: true,
       state: true,
       stateCode: true,
       city: true,
@@ -382,6 +414,7 @@ export async function getAddressGeoOptions() {
     orderBy: [{ state: "asc" }, { city: "asc" }],
   });
 
+  const zones = Array.from(new Set(rows.map((r) => r.zone).filter(Boolean) as string[])).sort();
   const states = Array.from(new Set(rows.map((r) => r.state).filter(Boolean))).sort();
   const cities = Array.from(new Set(rows.map((r) => r.city).filter(Boolean))).sort();
   const towns = Array.from(
@@ -391,6 +424,7 @@ export async function getAddressGeoOptions() {
 
   return {
     rows,
+    zones,
     states,
     cities,
     towns,

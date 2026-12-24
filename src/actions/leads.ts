@@ -3,10 +3,13 @@
 import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { LeadStage } from "@prisma/client";
+import { getCurrentCmpId } from "@/lib/actor";
 
 export async function getLeadsPipelineData() {
+  const cmpid = await getCurrentCmpId();
   const [leads, territories, distributors, beats] = await Promise.all([
     prisma.lead.findMany({
+      where: { cmpid },
       orderBy: { createdAt: "desc" },
     }),
     prisma.territory.findMany({
@@ -50,8 +53,10 @@ export async function createNewLead(formData: {
   expectedVal?: number;
   notes?: string;
 }) {
+  const cmpid = await getCurrentCmpId();
   const lead = await prisma.lead.create({
     data: {
+      cmpid,
       businessName: formData.businessName,
       contactName: formData.contactName,
       phone: formData.phone,

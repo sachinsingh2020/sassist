@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { validateCustomFields, recordAuditLog } from "@/lib/customFields";
 import { parseDatabaseError } from "@/lib/validationError";
+import { getCurrentCmpId } from "@/lib/actor";
 
 export interface ClientInput {
   clientCode: string;
@@ -36,7 +37,8 @@ export async function getClients(params?: {
   ownerId?: string;
   status?: string;
 }) {
-  const where: any = {};
+  const cmpid = await getCurrentCmpId();
+  const where: any = { cmpid };
 
   if (params?.clientType && params.clientType !== "ALL") {
     where.clientType = params.clientType;

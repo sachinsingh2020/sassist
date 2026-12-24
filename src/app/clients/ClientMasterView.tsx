@@ -48,6 +48,8 @@ import MasterDataControls, {
   MasterViewType,
   SortConfig,
   FilterGroupConfig,
+  MasterPagination,
+  PageSizeOption,
 } from "@/components/MasterDataControls";
 import {
   DynamicTableHeaders,
@@ -168,6 +170,40 @@ export default function ClientMasterView({
       ],
     },
     {
+      key: "phone",
+      label: "Mobile Number",
+      type: "text",
+      placeholder: "e.g. 98203",
+    },
+    {
+      key: "geoSource",
+      label: "Source",
+      type: "multi-select",
+      options: [
+        { label: "Device GPS", value: "DEVICE_GPS" },
+        { label: "Manual Pin", value: "MANUAL_PIN" },
+        { label: "Import", value: "IMPORT" },
+      ],
+    },
+    {
+      key: "zone",
+      label: "Zone",
+      type: "text",
+      placeholder: "e.g. West, North",
+    },
+    {
+      key: "state",
+      label: "State",
+      type: "text",
+      placeholder: "e.g. Maharashtra",
+    },
+    {
+      key: "city",
+      label: "City",
+      type: "text",
+      placeholder: "e.g. Mumbai",
+    },
+    {
       key: "createdAt",
       label: "Created Date",
       type: "date-range",
@@ -191,17 +227,36 @@ export default function ClientMasterView({
     { field: "updatedAt", label: "Modified Date" },
   ];
 
-  // Filtering & Sorting across complete dataset
+  // Filtering & Sorting across complete dataset (flatten address geo fields for filtering)
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState<PageSizeOption>("10");
+
+  const normalizedClients = useMemo(() => {
+    return clients.map((c) => ({
+      ...c,
+      zone: c.address?.zone || "",
+      state: c.address?.state || "",
+      city: c.address?.city || "",
+    }));
+  }, [clients]);
+
   const { filteredRecords: filteredClients, counts: viewCounts } = useMemo(() => {
     return filterAndSortDataset({
-      records: clients,
+      records: normalizedClients,
       activeView,
       searchQuery: searchTerm,
-      searchFields: ["businessName", "contactName", "clientCode", "phone", "email"],
+      searchFields: ["businessName", "contactName", "clientCode", "phone", "email", "state", "city", "zone"],
       activeFilters,
       currentSort,
     });
-  }, [clients, activeView, searchTerm, activeFilters, currentSort]);
+  }, [normalizedClients, activeView, searchTerm, activeFilters, currentSort]);
+
+  const paginatedClients = useMemo(() => {
+    if (pageSize === "All") return filteredClients;
+    const size = Number(pageSize) || 10;
+    const start = (currentPage - 1) * size;
+    return filteredClients.slice(start, start + size);
+  }, [filteredClients, currentPage, pageSize]);
 
   const handleRemoveFilterChip = (groupKey: string, valToRemove?: string) => {
     setActiveFilters((prev) => {
@@ -387,113 +442,81 @@ export default function ClientMasterView({
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 w-full space-y-3">
-      {/* Header Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-6 border-b border-slate-200 dark:border-slate-800">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="p-2 rounded-xl bg-gradient-to-tr from-rose-500 to-indigo-600 text-white shadow-md shadow-rose-500/20">
-              <UserCheck className="w-5 h-5" />
-            </span>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-              Client & Lead Master (CRM Accounts)
-            </h1>
+      {/* Sticky Header Area */}
+      <div className="sticky top-0 z-20 bg-[#F4F3EF] dark:bg-[#181A1E] pt-1 pb-2 space-y-2.5 border-b border-slate-300/80 dark:border-slate-700/80">
+        {/* Header Banner */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="p-2 rounded-xl bg-gradient-to-tr from-rose-500 to-indigo-600 text-white shadow-md shadow-rose-500/20">
+                <UserCheck className="w-5 h-5" />
+              </span>
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+                Retail / Distributor Network
+              </h1>
+            </div>
+            <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+              Unified Retail &amp; Distributor Network accounts, Address Master links, multi-employee ownership sharing, and duplicate detection.
+            </p>
           </div>
-          <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-            End-to-end account lifecycle (Lead → Prospect → Customer), Address Master links, geotagging, multi-employee ownership sharing, and duplicate detection.
-          </p>
-        </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <RefreshButton label="Refresh" />
-          <ExportButton data={clients} filename="client_master.csv" label="Export Clients" />
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <RefreshButton label="Refresh" />
+            <ExportButton data={filteredClients} filename="retail_distributor_network.csv" label="Export Network" />
 
-          <button
-            onClick={handleOpenCreate}
-            className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-md shadow-rose-600/20 transition"
-          >
-            <Plus className="w-4 h-4" />
-            Add Client / Lead
-          </button>
-        </div>
-      </div>
-
-      {/* KPI Stats Bar */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 sm:gap-4">
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 shadow-xs">
-          <div className="text-xs font-semibold text-slate-500">Total Accounts</div>
-          <div className="text-2xl font-black text-slate-900 dark:text-slate-100 mt-1">
-            {stats.total.toLocaleString()}
-          </div>
-          <div className="text-[11px] text-slate-400 mt-1">All CRM Entities</div>
-        </div>
-
-        <div className="p-4 rounded-xl border border-blue-200 dark:border-blue-900/40 bg-blue-50/40 dark:bg-blue-950/20 shadow-xs">
-          <div className="text-xs font-semibold text-blue-700 dark:text-blue-400">Leads</div>
-          <div className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-1">
-            {stats.leads.toLocaleString()}
-          </div>
-          <div className="text-[11px] text-blue-600/80 mt-1">Initial Inquiries</div>
-        </div>
-
-        <div className="p-4 rounded-xl border border-amber-200 dark:border-amber-900/40 bg-amber-50/40 dark:bg-amber-950/20 shadow-xs">
-          <div className="text-xs font-semibold text-amber-700 dark:text-amber-400">Prospects</div>
-          <div className="text-2xl font-black text-amber-600 dark:text-amber-400 mt-1">
-            {stats.prospects.toLocaleString()}
-          </div>
-          <div className="text-[11px] text-amber-600/80 mt-1">Qualified Pipeline</div>
-        </div>
-
-        <div className="p-4 rounded-xl border border-emerald-200 dark:border-emerald-900/40 bg-emerald-50/40 dark:bg-emerald-950/20 shadow-xs">
-          <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-            Customers
-          </div>
-          <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
-            {stats.customers.toLocaleString()}
-          </div>
-          <div className="text-[11px] text-emerald-600/80 mt-1 font-medium">
-            Active Ordering Accounts
+            <button
+              onClick={handleOpenCreate}
+              className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-md shadow-rose-600/20 transition"
+            >
+              <Plus className="w-4 h-4" />
+              Add Retail / Distributor
+            </button>
           </div>
         </div>
 
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 shadow-xs">
-          <div className="text-xs font-semibold text-slate-500">Won / Onboarded</div>
-          <div className="text-2xl font-black text-indigo-600 dark:text-indigo-400 mt-1">
-            {stats.won.toLocaleString()}
+        {/* Master Data Controls: Inline Filtering, Sorting */}
+        <div className="space-y-2.5">
+          <div className="relative">
+            <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setCurrentPage(1);
+              }}
+              placeholder="Search by business name, contact person, code, mobile, state, or city..."
+              className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-xs"
+            />
           </div>
-          <div className="text-[11px] text-slate-400 mt-1">Converted Accounts</div>
-        </div>
-      </div>
 
-      {/* Master Data Controls: 3 Views (Active default), Dynamic Filtering, Sorting */}
-      <div className="space-y-3">
-        <div className="relative">
-          <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Search by business name, contact person, client code, phone, or email..."
-            className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-xs"
+          <MasterDataControls
+            activeView={activeView}
+            onViewChange={(v) => {
+              setActiveView(v);
+              setCurrentPage(1);
+            }}
+            viewCounts={viewCounts}
+            sortOptions={clientSortOptions}
+            currentSort={currentSort}
+            onSortChange={setCurrentSort}
+            onResetSort={() => setCurrentSort({ field: "businessName", direction: "asc" })}
+            filterGroups={clientFilterGroups}
+            activeFilters={activeFilters}
+            onApplyFilters={(f) => {
+              setActiveFilters(f);
+              setCurrentPage(1);
+            }}
+            onClearFilters={() => {
+              setActiveFilters({});
+              setCurrentPage(1);
+            }}
+            onRemoveFilterChip={handleRemoveFilterChip}
+            totalMatchingCount={filteredClients.length}
+            totalRecordsCount={clients.length}
+            inlineFilterPanel={true}
           />
         </div>
-
-        <MasterDataControls
-          activeView={activeView}
-          onViewChange={setActiveView}
-          viewCounts={viewCounts}
-          sortOptions={clientSortOptions}
-          currentSort={currentSort}
-          onSortChange={setCurrentSort}
-          onResetSort={() => setCurrentSort({ field: "businessName", direction: "asc" })}
-          filterGroups={clientFilterGroups}
-          activeFilters={activeFilters}
-          onApplyFilters={setActiveFilters}
-          onClearFilters={() => setActiveFilters({})}
-          onRemoveFilterChip={handleRemoveFilterChip}
-          totalMatchingCount={filteredClients.length}
-          totalRecordsCount={clients.length}
-          inlineFilterPanel={true}
-        />
       </div>
 
       {/* Main Clients Table */}
@@ -514,7 +537,7 @@ export default function ClientMasterView({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
-              {filteredClients.map((client) => (
+              {paginatedClients.map((client) => (
                 <tr
                   key={client.id}
                   className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition"
@@ -688,6 +711,15 @@ export default function ClientMasterView({
               )}
             </tbody>
           </table>
+        </div>
+        <div className="p-2 border-t border-slate-200 dark:border-slate-800">
+          <MasterPagination
+            totalItems={filteredClients.length}
+            currentPage={currentPage}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={setPageSize}
+          />
         </div>
       </div>
 

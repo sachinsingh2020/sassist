@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { validateCustomFields, recordAuditLog } from "@/lib/customFields";
 import { detectSchemeCollisions, SchemeRule } from "@/lib/schemesEngine";
+import { getCurrentCmpId } from "@/lib/actor";
 
 export interface SchemeFilterInput {
   status?: string;
@@ -39,7 +40,8 @@ export interface UpdateSchemeInput extends Partial<CreateSchemeInput> {
 }
 
 export async function getSchemes(filters?: SchemeFilterInput) {
-  const where: any = {};
+  const cmpid = await getCurrentCmpId();
+  const where: any = { cmpid };
 
   if (filters?.search) {
     where.OR = [

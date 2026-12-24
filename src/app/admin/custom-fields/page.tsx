@@ -24,6 +24,15 @@ import {
 import DynamicFormRenderer, {
   FieldDefinitionDTO,
 } from "@/components/custom-fields/DynamicFormRenderer";
+import { PANEL_COLUMN_CATALOG, ColumnCatalogItem } from "@/lib/columnCatalog";
+const CATALOG_BY_PANEL: Record<string, ColumnCatalogItem[]> = Object.fromEntries(
+  PANEL_COLUMN_CATALOG.map((p) => [p.panelKey, p.columns])
+);
+import {
+  getCrossPanelLinks,
+  createCrossPanelLink,
+  deleteCrossPanelLink,
+} from "@/actions/crossPanelColumns";
 
 const MODULES = [
   { key: "PRODUCT", label: "Product Master", desc: "Catalog items, pricing, SKUs, inventory" },
@@ -82,6 +91,49 @@ export default function CustomFieldsAdminPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [fieldSearch, setFieldSearch] = useState("");
 
+  // System Fields state (all core schema columns for selected module) + Cross-Master Value Copy
+  const moduleToPanelMap: Record<string, string> = {
+    EMPLOYEE: "EMPLOYEE_MASTER",
+    CLIENT: "CLIENT_MASTER",
+    PRODUCT: "PRODUCT_MASTER",
+    ADDRESS: "ADDRESS_MASTER",
+    SCHEME: "SCHEME_MASTER",
+  };
+  const currentPanelKey = moduleToPanelMap[selectedModule] || "EMPLOYEE_MASTER";
+  const [disabledSystemKeys, setDisabledSystemKeys] = useState<Record<string, boolean>>({});
+  const [systemLabelOverrides, setSystemLabelOverrides] = useState<Record<string, string>>({});
+  const [editingSystemKey, setEditingSystemKey] = useState<string | null>(null);
+  const [editingSystemLabel, setEditingSystemLabel] = useState("");
+
+  const [crossLinks, setCrossLinks] = useState<any[]>([]);
+  const [sourcePanelKey, setSourcePanelKey] = useState("EMPLOYEE_MASTER");
+  const [sourceColumnKey, setSourceColumnKey] = useState("name");
+  const [copyDisplayLabel, setCopyDisplayLabel] = useState("Employee Name");
+
+  const systemFieldsForModule = React.useMemo(() => {
+    const base = CATALOG_BY_PANEL[currentPanelKey] || [];
+    const raw = fieldSearch.trim().toLowerCase();
+    if (!raw) return base;
+    const terms = raw.split(",").map((t) => t.trim()).filter(Boolean);
+    return base.filter((c) =>
+      terms.some(
+        (t) =>
+          c.key.toLowerCase().includes(t) ||
+          (systemLabelOverrides[c.key] || c.label).toLowerCase().includes(t) ||
+          c.category.toLowerCase().includes(t)
+      )
+    );
+  }, [currentPanelKey, fieldSearch, systemLabelOverrides]);
+
+  const loadCrossLinks = async (panelKey: string) => {
+    try {
+      const links = await getCrossPanelLinks(panelKey);
+      setCrossLinks(links);
+    } catch {
+      // ignore
+    }
+  };
+
   // Fetch fields for current module
   const fetchFields = async (mod: string) => {
     setLoading(true);
@@ -118,6 +170,7 @@ export default function CustomFieldsAdminPage() {
 
   useEffect(() => {
     fetchFields(selectedModule);
+    loadCrossLinks(moduleToPanelMap[selectedModule] || "EMPLOYEE_MASTER");
   }, [selectedModule]);
 
   // Open modal for Create
@@ -617,6 +670,220 @@ export default function CustomFieldsAdminPage() {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+      </div>
+
+      {/* Core System Schema Fields (Enable/Disable & Edit for every system field) */}
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 shadow-sm overflow-hidden">
+        <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-950/40">
+          <div className="flex items-center gap-2">
+            <Settings2 className="w-4 h-4 text-[#3B5E78] dark:text-[#76A2C4]" />
+            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+              System Schema Fields ({systemFieldsForModule.length})
+            </h2>
+          </div>
+          <span className="text-[11px] text-slate-500">
+            Enable/Disable or Edit label for core system fields
+          </span>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 text-[11px] font-semibold text-slate-500 uppercase">
+                <th className="px-4 py-2.5">Field Key</th>
+                <th className="px-4 py-2.5">Display Label</th>
+                <th className="px-4 py-2.5">Category</th>
+                <th className="px-4 py-2.5">Status</th>
+                <th className="px-4 py-2.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+              {systemFieldsForModule.map((col) => {
+                const isDisabled = Boolean(disabledSystemKeys[col.key]);
+                const effectiveLabel = systemLabelOverrides[col.key] || col.label;
+                return (
+                  <tr key={col.key} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
+                    <td className="px-4 py-2 font-mono text-[11px] text-indigo-600 dark:text-indigo-400">
+                      {col.key}
+                    </td>
+                    <td className="px-4 py-2 font-semibold text-slate-900 dark:text-slate-100">
+                      {editingSystemKey === col.key ? (
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={editingSystemLabel}
+                            onChange={(e) => setEditingSystemLabel(e.target.value)}
+                            className="px-2 py-1 text-xs rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSystemLabelOverrides((prev) => ({ ...prev, [col.key]: editingSystemLabel }));
+                              setEditingSystemKey(null);
+                            }}
+                            className="px-2 py-1 rounded bg-emerald-600 text-white text-[10px] font-semibold"
+                          >
+                            Save
+                          </button>
+                        </div>
+                      ) : (
+                        effectiveLabel
+                      )}
+                    </td>
+                    <td className="px-4 py-2">
+                      <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold">
+                        {col.category}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDisabledSystemKeys((prev) => ({ ...prev, [col.key]: !prev[col.key] }))
+                        }
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold ${
+                          !isDisabled
+                            ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                            : "bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
+                        }`}
+                      >
+                        {!isDisabled ? "Enabled" : "Disabled"}
+                      </button>
+                    </td>
+                    <td className="px-4 py-2 text-right">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingSystemKey(col.key);
+                          setEditingSystemLabel(effectiveLabel);
+                        }}
+                        className="p-1 text-slate-500 hover:text-indigo-600 rounded"
+                        title="Edit System Field Label"
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Cross-Master Value / Source Field Copy Mapping */}
+      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 shadow-sm p-4 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+              <Layers className="w-4 h-4 text-rose-500" />
+              Cross-Master Value / Source Field Copy ({currentPanelKey})
+            </h2>
+            <p className="text-[11px] text-slate-500">
+              Reuse an existing field definition and its live value from another master (e.g. copy Employee Name into Client Master).
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 items-end">
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+              Source Master
+            </label>
+            <select
+              value={sourcePanelKey}
+              onChange={(e) => {
+                const nextPanel = e.target.value;
+                setSourcePanelKey(nextPanel);
+                const firstCol = (CATALOG_BY_PANEL[nextPanel] || [])[0];
+                if (firstCol) {
+                  setSourceColumnKey(firstCol.key);
+                  setCopyDisplayLabel(firstCol.label);
+                }
+              }}
+              className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+            >
+              {Object.keys(CATALOG_BY_PANEL).map((pk) => (
+                <option key={pk} value={pk}>
+                  {pk}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+              Value / Source Field
+            </label>
+            <select
+              value={sourceColumnKey}
+              onChange={(e) => {
+                const key = e.target.value;
+                setSourceColumnKey(key);
+                const col = (CATALOG_BY_PANEL[sourcePanelKey] || []).find((c) => c.key === key);
+                if (col) setCopyDisplayLabel(col.label);
+              }}
+              className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+            >
+              {(CATALOG_BY_PANEL[sourcePanelKey] || []).map((c) => (
+                <option key={c.key} value={c.key}>
+                  {c.label} ({c.key})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400 mb-1">
+              Target Display Label
+            </label>
+            <input
+              type="text"
+              value={copyDisplayLabel}
+              onChange={(e) => setCopyDisplayLabel(e.target.value)}
+              className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={async () => {
+              await createCrossPanelLink({
+                targetPanelKey: currentPanelKey,
+                sourcePanelKey,
+                sourceColumnKey,
+                displayLabel: copyDisplayLabel || sourceColumnKey,
+              });
+              await loadCrossLinks(currentPanelKey);
+            }}
+            className="px-3 py-1.5 rounded-lg bg-[#3B5E78] hover:bg-[#2f4d63] text-white text-xs font-semibold"
+          >
+            + Link / Copy Field &amp; Value
+          </button>
+        </div>
+
+        {crossLinks.length > 0 && (
+          <div className="flex flex-wrap gap-2 pt-1">
+            {crossLinks.map((lk) => (
+              <span
+                key={lk.id}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800"
+              >
+                {lk.displayLabel} ← {lk.sourcePanelKey}.{lk.sourceColumnKey}
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await deleteCrossPanelLink(lk.id);
+                    await loadCrossLinks(currentPanelKey);
+                  }}
+                  className="hover:text-rose-600"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </span>
+            ))}
           </div>
         )}
       </div>

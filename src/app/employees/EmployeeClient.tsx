@@ -71,7 +71,10 @@ import MasterDataControls, {
   MasterViewType,
   SortConfig,
   FilterGroupConfig,
+  MasterPagination,
+  PageSizeOption,
 } from "@/components/MasterDataControls";
+import { createQuickAddressFromDropdown } from "@/actions/address";
 import DynamicFormRenderer, {
   FieldDefinitionDTO,
 } from "@/components/custom-fields/DynamicFormRenderer";
@@ -104,6 +107,7 @@ interface EmployeeClientProps {
   departmentOptions?: Array<{ id: string; label: string; value: string }>;
   geoOptions?: {
     rows: any[];
+    zones?: string[];
     states: string[];
     cities: string[];
     towns: string[];
@@ -129,6 +133,7 @@ export default function EmployeeClient({
     canAddDesignation: false,
     canAddTerritory: false,
     canAddClientType: false,
+    canAddAddress: false,
   },
   employeeFieldConfigs = [],
 }: EmployeeClientProps) {
@@ -308,14 +313,37 @@ export default function EmployeeClient({
       ],
     },
     {
-      key: "territoryName",
-      label: "Location / Territory",
+      key: "state",
+      label: "State",
       type: "text",
-      placeholder: "e.g. Mumbai, Delhi, North",
+      placeholder: "e.g. Maharashtra, Delhi",
+    },
+    {
+      key: "city",
+      label: "City",
+      type: "text",
+      placeholder: "e.g. Mumbai, Pune",
+    },
+    {
+      key: "phone",
+      label: "Mobile Number",
+      type: "text",
+      placeholder: "e.g. 98203",
+    },
+    {
+      key: "territoryName",
+      label: "Zone / Territory",
+      type: "text",
+      placeholder: "e.g. West, North, Mumbai",
+    },
+    {
+      key: "effectiveStartDate",
+      label: "Joining Date",
+      type: "date-range",
     },
     {
       key: "createdAt",
-      label: "Joining / Created Date",
+      label: "Created Date",
       type: "date-range",
     },
     {
@@ -337,16 +365,28 @@ export default function EmployeeClient({
   ];
 
   // Robust Filtering and Sorting across complete dataset
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState<PageSizeOption>("10");
+  const [quickAddAddressOpen, setQuickAddAddressOpen] = useState(false);
+  const [quickAddr, setQuickAddr] = useState({ zone: "", state: "", city: "", pincode: "" });
+
   const { filteredRecords: filteredEmployees, counts: viewCounts } = useMemo(() => {
     return filterAndSortDataset({
       records: employees,
       activeView,
       searchQuery: searchTerm,
-      searchFields: ["name", "empCode", "email", "designation", "department", "territoryName"],
+      searchFields: ["name", "empCode", "empid", "email", "phone", "state", "city", "designation", "department", "territoryName"],
       activeFilters,
       currentSort,
     });
   }, [employees, activeView, searchTerm, activeFilters, currentSort]);
+
+  const paginatedEmployees = useMemo(() => {
+    if (pageSize === "All") return filteredEmployees;
+    const size = Number(pageSize) || 10;
+    const start = (currentPage - 1) * size;
+    return filteredEmployees.slice(start, start + size);
+  }, [filteredEmployees, currentPage, pageSize]);
 
   const handleRemoveFilterChip = (groupKey: string, valToRemove?: string) => {
     setActiveFilters((prev) => {
@@ -793,30 +833,32 @@ export default function EmployeeClient({
 
   return (
     <div className="w-full space-y-3">
-      {/* Header Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-slate-300 dark:border-slate-700">
-        <div className="flex items-center gap-2.5">
-          <span className="p-2 rounded-xl bg-[#3B5E78] dark:bg-[#76A2C4] text-white dark:text-slate-950 shadow-sm">
-            <Users className="w-5 h-5" />
-          </span>
-          <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            Employee Master
-          </h1>
-        </div>
+      {/* Sticky Header Area: Title Row + Search Bar + Action/Status Row */}
+      <div className="sticky top-0 z-20 bg-[#F4F3EF] dark:bg-[#181A1E] pt-1 pb-2 space-y-2.5 border-b border-slate-300/80 dark:border-slate-700/80">
+        {/* Header Banner */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-2 border-b border-slate-300 dark:border-slate-700">
+          <div className="flex items-center gap-2.5">
+            <span className="p-2 rounded-xl bg-[#3B5E78] dark:bg-[#76A2C4] text-white dark:text-slate-950 shadow-sm">
+              <Users className="w-5 h-5" />
+            </span>
+            <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+              Employee Master
+            </h1>
+          </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <RefreshButton label="Refresh" mode="page" />
-          <ExportButton data={exportData} filename="employee_master.csv" label="Export Staff" />
-          {writable && (
-            <button
-              type="button"
-              onClick={() => setImportModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition shadow-xs"
-            >
-              <UploadCloud className="w-3.5 h-3.5 text-[#3B5E78] dark:text-[#76A2C4]" />
-              Import Employees
-            </button>
-          )}
+          <div className="flex items-center gap-2 flex-wrap">
+            <RefreshButton label="Refresh" mode="page" />
+            <ExportButton data={exportData} filename="employee_master.csv" label="Export Staff" />
+            {writable && (
+              <button
+                type="button"
+                onClick={() => setImportModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition shadow-xs"
+              >
+                <UploadCloud className="w-3.5 h-3.5 text-[#3B5E78] dark:text-[#76A2C4]" />
+                Import Employees
+              </button>
+            )}
 
           {/* View Toggle */}
           <div className="flex rounded-lg border border-slate-200 dark:border-slate-800 p-0.5 bg-slate-100 dark:bg-slate-950">
@@ -869,83 +911,17 @@ export default function EmployeeClient({
         </div>
       )}
 
-      {/* KPI Stats Bar (4 Cards - High-Contrast Crisp Matte + Dynamic on Filter Apply) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
-        <div className="p-3.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#22252B] shadow-xs">
-          <div className="text-xs font-bold text-slate-600 dark:text-slate-300">Total Headcount</div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white mt-0.5">
-            {filteredKpis.total.toLocaleString()}
-          </div>
-          <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-0.5">Across All Departments</div>
-        </div>
-
-        <div className="p-3.5 rounded-xl border border-emerald-300 dark:border-emerald-800 bg-white dark:bg-[#22252B] shadow-xs">
-          <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400">Active Field Force</div>
-          <div className="text-2xl font-black text-emerald-700 dark:text-emerald-400 mt-0.5">
-            {filteredKpis.active.toLocaleString()}
-          </div>
-          <div className="text-[11px] text-emerald-700 dark:text-emerald-400 mt-0.5 font-semibold">
-            Operational Reps & ASMs
-          </div>
-        </div>
-
-        <div className="p-3.5 rounded-xl border border-amber-300 dark:border-amber-800 bg-white dark:bg-[#22252B] shadow-xs">
-          <div className="text-xs font-bold text-amber-800 dark:text-amber-300">
-            Vacant Positions
-          </div>
-          <div className="text-2xl font-black text-amber-700 dark:text-amber-300 mt-0.5">
-            {filteredKpis.vacant.toLocaleString()}
-          </div>
-          <div className="text-[11px] text-amber-800 dark:text-amber-400 mt-0.5 font-medium">
-            Ready for Replacement
-          </div>
-        </div>
-
-        <div className="p-3.5 rounded-xl border border-rose-300 dark:border-rose-800 bg-white dark:bg-[#22252B] shadow-xs">
-          <div className="text-xs font-bold text-rose-700 dark:text-rose-400">Deactivated</div>
-          <div className="text-2xl font-black text-rose-700 dark:text-rose-400 mt-0.5">
-            {filteredKpis.deactivated.toLocaleString()}
-          </div>
-          <div className="text-[11px] text-rose-700 dark:text-rose-400 mt-0.5 font-medium">
-            Deactivated / Inactive Staff
-          </div>
-        </div>
-      </div>
-
-      {/* Today's Real-Time Attendance Status Strip (Dynamic on Filter Apply) */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-        {[
-          { label: "MGMT", sub: "Not marked today", val: filteredAttendance.mgmt, tone: "border-slate-300 dark:border-slate-700 text-slate-900 dark:text-slate-100" },
-          { label: "Present", sub: "Marked today", val: filteredAttendance.present, tone: "border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300" },
-          { label: "Absent", sub: "Absent today", val: filteredAttendance.absent, tone: "border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-300" },
-          { label: "Leave", sub: "Approved leave", val: filteredAttendance.leave, tone: "border-blue-300 dark:border-blue-800 text-blue-800 dark:text-blue-300" },
-          { label: "NLY", sub: "Not Logged In Yet", val: filteredAttendance.nly, tone: "border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300" },
-        ].map((box) => (
-          <div
-            key={box.label}
-            className={`flex items-center justify-between px-3 py-2 rounded-xl border bg-white dark:bg-[#22252B] shadow-xs ${box.tone}`}
-          >
-            <div>
-              <div className="text-[10px] font-bold uppercase tracking-wider">
-                {box.label}
-              </div>
-              <div className="text-[10px] text-slate-600 dark:text-slate-400">{box.sub}</div>
-            </div>
-            <span className="text-lg font-black font-mono">
-              {box.val}
-            </span>
-          </div>
-        ))}
-      </div>
-
-      {/* Master Data Controls: 3 Views (Active default), Inline Filtering, Sorting, Direct On-Page Columns Editor */}
-      <div className="space-y-2.5">
+      {/* Search Bar & Master Data Controls (Sticky) */}
+      <div className="space-y-2">
         <div className="relative">
           <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-500" />
           <input
             type="text"
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            onChange={(e) => {
+              setSearchTerm(e.target.value);
+              setCurrentPage(1);
+            }}
             placeholder="Search employees (comma-separated for OR, e.g. agra, delhi, amit)..."
             className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#3B5E78] shadow-xs"
           />
@@ -953,16 +929,27 @@ export default function EmployeeClient({
 
         <MasterDataControls
           activeView={activeView}
-          onViewChange={setActiveView}
+          onViewChange={(v) => {
+            setActiveView(v);
+            setCurrentPage(1);
+          }}
           viewCounts={viewCounts}
+          vacantCount={filteredKpis.vacant}
+          requiredCount={employeeFieldConfigs?.filter((f) => f.requiredOnCreate).length || 0}
           sortOptions={employeeSortOptions}
           currentSort={currentSort}
           onSortChange={setCurrentSort}
           onResetSort={() => setCurrentSort({ field: "name", direction: "asc" })}
           filterGroups={employeeFilterGroups}
           activeFilters={activeFilters}
-          onApplyFilters={setActiveFilters}
-          onClearFilters={() => setActiveFilters({})}
+          onApplyFilters={(f) => {
+            setActiveFilters(f);
+            setCurrentPage(1);
+          }}
+          onClearFilters={() => {
+            setActiveFilters({});
+            setCurrentPage(1);
+          }}
           onRemoveFilterChip={handleRemoveFilterChip}
           totalMatchingCount={filteredEmployees.length}
           totalRecordsCount={employees.length}
@@ -1088,6 +1075,7 @@ export default function EmployeeClient({
           }
         />
       </div>
+      </div>
 
       {/* VIEW 1: DIRECTORY TABLE */}
       {viewMode === "TABLE" ? (
@@ -1132,7 +1120,7 @@ export default function EmployeeClient({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E9E7E1] dark:divide-[#32363E] text-xs bg-[#F7F6F2] dark:bg-[#1E2024]">
-                {filteredEmployees.map((emp) => (
+                {paginatedEmployees.map((emp) => (
                   <tr
                     key={emp.id}
                     className="hover:bg-[#E9E7E1]/40 dark:hover:bg-[#26292E]/70 transition"
@@ -1351,6 +1339,15 @@ export default function EmployeeClient({
               </tbody>
             </table>
           </div>
+          <div className="p-2 border-t border-slate-200 dark:border-slate-800">
+            <MasterPagination
+              totalItems={filteredEmployees.length}
+              currentPage={currentPage}
+              pageSize={pageSize}
+              onPageChange={setCurrentPage}
+              onPageSizeChange={setPageSize}
+            />
+          </div>
         </div>
       ) : (
         /* VIEW 2: VISUAL REPORTING HIERARCHY TREE */
@@ -1458,18 +1455,44 @@ export default function EmployeeClient({
 
                   if (cfg.fieldKey === "empCode") {
                     return (
-                      <div key={cfg.fieldKey}>
-                        <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
-                          {cfg.label} {isReq && <span className="text-rose-600">*</span>}
-                        </label>
-                        <input
-                          type="text"
-                          required={isReq}
-                          maxLength={maxLen}
-                          value={formState.empCode}
-                          onChange={(e) => setFormState({ ...formState, empCode: e.target.value })}
-                          className="w-full text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#181A1E] px-3 py-2"
-                        />
+                      <div key={cfg.fieldKey} className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
+                            Company ID (cmpid) <span className="text-[10px] text-slate-400">(Immutable)</span>
+                          </label>
+                          <input
+                            type="text"
+                            readOnly
+                            disabled
+                            value={editingEmployee?.cmpid ?? 1}
+                            className="w-full text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-500 px-3 py-2 cursor-not-allowed"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
+                            Unique Emp ID (empid) <span className="text-[10px] text-slate-400">(Auto)</span>
+                          </label>
+                          <input
+                            type="text"
+                            readOnly
+                            disabled
+                            value={editingEmployee?.empid || "Auto-generated on save"}
+                            className="w-full text-xs font-mono rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-500 px-3 py-2 cursor-not-allowed"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
+                            {cfg.label} {isReq && <span className="text-rose-600">*</span>}
+                          </label>
+                          <input
+                            type="text"
+                            required={isReq}
+                            maxLength={maxLen}
+                            value={formState.empCode}
+                            onChange={(e) => setFormState({ ...formState, empCode: e.target.value })}
+                            className="w-full text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#181A1E] px-3 py-2"
+                          />
+                        </div>
                       </div>
                     );
                   }
@@ -1598,9 +1621,71 @@ export default function EmployeeClient({
                     return (
                       <div key={cfg.fieldKey} className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-2 p-2.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-[#181A1E]">
                         <div>
-                          <label className="block text-[11px] font-semibold text-slate-800 dark:text-slate-200 mb-1">
-                            State (from Address Master)
-                          </label>
+                          <div className="flex items-center justify-between mb-1">
+                            <label className="block text-[11px] font-semibold text-slate-800 dark:text-slate-200">
+                              State (from Address Master)
+                            </label>
+                            {masterRights?.canAddAddress && (
+                              <button
+                                type="button"
+                                onClick={() => setQuickAddAddressOpen((p) => !p)}
+                                className="text-[10px] font-bold text-[#3B5E78] dark:text-[#76A2C4] hover:underline"
+                              >
+                                + Add New
+                              </button>
+                            )}
+                          </div>
+                          {quickAddAddressOpen && masterRights?.canAddAddress && (
+                            <div className="mb-2 p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#181A1E] space-y-1.5">
+                              <div className="grid grid-cols-2 gap-1.5">
+                                <input
+                                  type="text"
+                                  placeholder="Zone (optional)"
+                                  value={quickAddr.zone}
+                                  onChange={(e) => setQuickAddr({ ...quickAddr, zone: e.target.value })}
+                                  className="px-2 py-1 text-[11px] rounded border border-slate-300 dark:border-slate-700 bg-transparent"
+                                />
+                                <input
+                                  type="text"
+                                  placeholder="State *"
+                                  value={quickAddr.state}
+                                  onChange={(e) => setQuickAddr({ ...quickAddr, state: e.target.value })}
+                                  className="px-2 py-1 text-[11px] rounded border border-slate-300 dark:border-slate-700 bg-transparent"
+                                />
+                                <input
+                                  type="text"
+                                  placeholder="City *"
+                                  value={quickAddr.city}
+                                  onChange={(e) => setQuickAddr({ ...quickAddr, city: e.target.value })}
+                                  className="px-2 py-1 text-[11px] rounded border border-slate-300 dark:border-slate-700 bg-transparent"
+                                />
+                                <input
+                                  type="text"
+                                  placeholder="Pincode (6 digits) *"
+                                  value={quickAddr.pincode}
+                                  onChange={(e) => setQuickAddr({ ...quickAddr, pincode: e.target.value })}
+                                  className="px-2 py-1 text-[11px] rounded border border-slate-300 dark:border-slate-700 bg-transparent"
+                                />
+                              </div>
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    await createQuickAddressFromDropdown(quickAddr);
+                                    await handleModalRefresh();
+                                    setFormState((prev) => ({ ...prev, state: quickAddr.state, city: quickAddr.city }));
+                                    setQuickAddAddressOpen(false);
+                                    setQuickAddr({ zone: "", state: "", city: "", pincode: "" });
+                                  } catch (err: any) {
+                                    setFormError(err.message || "Failed to add address");
+                                  }
+                                }}
+                                className="px-2.5 py-1 rounded bg-[#3B5E78] text-white text-[10px] font-semibold"
+                              >
+                                Save to Address Master
+                              </button>
+                            </div>
+                          )}
                           <select
                             value={formState.state}
                             onChange={(e) =>

@@ -33,6 +33,7 @@ export default function MasterRightsClient({
   const [canAddDesignation, setCanAddDesignation] = useState(false);
   const [canAddTerritory, setCanAddTerritory] = useState(false);
   const [canAddClientType, setCanAddClientType] = useState(false);
+  const [canAddAddress, setCanAddAddress] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -52,12 +53,14 @@ export default function MasterRightsClient({
       setCanAddDesignation(existing.canAddDesignation);
       setCanAddTerritory(existing.canAddTerritory);
       setCanAddClientType(existing.canAddClientType);
+      setCanAddAddress(Boolean(existing.canAddAddress));
     } else {
       const isAdmin = sc === "ROLE" && tKey === "SUPER_ADMIN";
       setCanAddDepartment(isAdmin);
       setCanAddDesignation(isAdmin);
       setCanAddTerritory(isAdmin);
       setCanAddClientType(isAdmin);
+      setCanAddAddress(isAdmin);
     }
   };
 
@@ -103,6 +106,7 @@ export default function MasterRightsClient({
           canAddDesignation,
           canAddTerritory,
           canAddClientType,
+          canAddAddress,
         });
         if (res.success && res.rule) {
           setRightsList((prev) => {
@@ -265,6 +269,13 @@ export default function MasterRightsClient({
                 checked: canAddClientType,
                 setter: setCanAddClientType,
               },
+              {
+                key: "address",
+                label: "Add New Address Entry",
+                code: "can_add_address",
+                checked: canAddAddress,
+                setter: setCanAddAddress,
+              },
             ].map((item) => (
               <label
                 key={item.key}
@@ -349,6 +360,9 @@ export default function MasterRightsClient({
                     </span>
                     <span className={`px-2 py-0.5 rounded ${rule.canAddClientType ? "bg-[#4A6B82]/15 text-[#4A6B82] dark:text-[#6E94B0] font-semibold" : "bg-[#E9E7E1] dark:bg-[#26292E] text-[#6B7280] line-through"}`}>
                       Client Type
+                    </span>
+                    <span className={`px-2 py-0.5 rounded ${rule.canAddAddress ? "bg-[#4A6B82]/15 text-[#4A6B82] dark:text-[#6E94B0] font-semibold" : "bg-[#E9E7E1] dark:bg-[#26292E] text-[#6B7280] line-through"}`}>
+                      Address
                     </span>
                   </div>
                 </div>

@@ -60,6 +60,8 @@ import MasterDataControls, {
   MasterViewType,
   SortConfig,
   FilterGroupConfig,
+  MasterPagination,
+  PageSizeOption,
 } from "@/components/MasterDataControls";
 
 interface AddressClientProps {
@@ -209,6 +211,9 @@ export default function AddressClient({
   ];
 
   // Filtering & Sorting across complete dataset
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState<PageSizeOption>("10");
+
   const { filteredRecords: filteredAddresses, counts: viewCounts } = useMemo(() => {
     return filterAndSortDataset({
       records: addresses,
@@ -228,6 +233,13 @@ export default function AddressClient({
       currentSort,
     });
   }, [addresses, activeView, searchTerm, activeFilters, currentSort]);
+
+  const paginatedAddresses = useMemo(() => {
+    if (pageSize === "All") return filteredAddresses;
+    const size = Number(pageSize) || 10;
+    const start = (currentPage - 1) * size;
+    return filteredAddresses.slice(start, start + size);
+  }, [filteredAddresses, currentPage, pageSize]);
 
   const handleRemoveFilterChip = (groupKey: string, valToRemove?: string) => {
     setActiveFilters((prev) => {
@@ -520,107 +532,85 @@ export default function AddressClient({
 
   return (
     <div className="w-full space-y-3">
-      {/* Header Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-slate-300 dark:border-slate-700">
-        <div className="flex items-center gap-2.5">
-          <span className="p-2 rounded-xl bg-[#3B5E78] dark:bg-[#76A2C4] text-white dark:text-slate-950 shadow-sm">
-            <Compass className="w-5 h-5" />
-          </span>
-          <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-            Address Master
-          </h1>
+      {/* Sticky Header Area: Title Row + Search + Controls */}
+      <div className="sticky top-0 z-20 bg-[#F4F3EF] dark:bg-[#181A1E] pt-1 pb-2 space-y-2.5 border-b border-slate-300/80 dark:border-slate-700/80">
+        {/* Header Banner */}
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-2 border-b border-slate-300 dark:border-slate-700">
+          <div className="flex items-center gap-2.5">
+            <span className="p-2 rounded-xl bg-[#3B5E78] dark:bg-[#76A2C4] text-white dark:text-slate-950 shadow-sm">
+              <Compass className="w-5 h-5" />
+            </span>
+            <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+              Address Master
+            </h1>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <RefreshButton label="Refresh" />
+
+            <button
+              onClick={handleExportCSV}
+              className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition shadow-xs"
+            >
+              <Download className="w-4 h-4 text-slate-500" />
+              Export CSV
+            </button>
+
+            <button
+              onClick={() => {
+                setImportStep(1);
+                setImportReport(null);
+                setImportModalOpen(true);
+              }}
+              className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 transition shadow-xs"
+            >
+              <Upload className="w-4 h-4 text-indigo-500" />
+              Bulk Import (Excel/CSV)
+            </button>
+
+            <button
+              onClick={handleOpenCreate}
+              className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-md shadow-rose-600/20 transition"
+            >
+              <Plus className="w-4 h-4" />
+              Add Address
+            </button>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <RefreshButton label="Refresh" />
-
-          <button
-            onClick={handleExportCSV}
-            className="flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition shadow-xs"
-          >
-            <Download className="w-4 h-4 text-slate-500" />
-            Export CSV
-          </button>
-
-          <button
-            onClick={() => {
-              setImportStep(1);
-              setImportReport(null);
-              setImportModalOpen(true);
-            }}
-            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 transition shadow-xs"
-          >
-            <Upload className="w-4 h-4 text-indigo-500" />
-            Bulk Import (Excel/CSV)
-          </button>
-
-          <button
-            onClick={handleOpenCreate}
-            className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-md shadow-rose-600/20 transition"
-          >
-            <Plus className="w-4 h-4" />
-            Add Address
-          </button>
-        </div>
+        {/* Master Data Controls */}
+        <MasterDataControls
+          activeView={activeView}
+          onViewChange={(v) => {
+            setActiveView(v);
+            setCurrentPage(1);
+          }}
+          viewCounts={viewCounts}
+          searchQuery={searchTerm}
+          onSearchChange={(q) => {
+            setSearchTerm(q);
+            setCurrentPage(1);
+          }}
+          searchPlaceholder="Search zone, state, city, pincode, territory..."
+          filterGroups={addressFilterGroups}
+          activeFilters={activeFilters}
+          onFilterChange={(k: string, v: any) => {
+            setActiveFilters((prev) => ({ ...prev, [k]: v }));
+            setCurrentPage(1);
+          }}
+          onClearAllFilters={() => {
+            setActiveFilters({});
+            setCurrentPage(1);
+          }}
+          onRemoveFilterChip={handleRemoveFilterChip}
+          sortOptions={addressSortOptions}
+          currentSort={currentSort}
+          onSortChange={setCurrentSort}
+          totalMatchingCount={filteredAddresses.length}
+          totalRecordsCount={addresses.length}
+          inlineFilterPanel={true}
+        />
       </div>
-
-      {/* KPI Stats Bar */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 shadow-xs">
-          <div className="text-xs font-semibold text-slate-500">Total Registered Addresses</div>
-          <div className="text-2xl font-black text-slate-900 dark:text-slate-100 mt-1">
-            {stats.total.toLocaleString()}
-          </div>
-          <div className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-1 font-medium">
-            Master Records
-          </div>
-        </div>
-
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 shadow-xs">
-          <div className="text-xs font-semibold text-slate-500">Active Operational</div>
-          <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
-            {stats.active.toLocaleString()}
-          </div>
-          <div className="text-[11px] text-slate-400 mt-1">Verified Locations</div>
-        </div>
-
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 shadow-xs">
-          <div className="text-xs font-semibold text-slate-500">Cities / Towns Covered</div>
-          <div className="text-2xl font-black text-indigo-600 dark:text-indigo-400 mt-1">
-            {stats.uniqueCities.toLocaleString()}
-          </div>
-          <div className="text-[11px] text-slate-400 mt-1">Municipal Hubs</div>
-        </div>
-
-        <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 shadow-xs">
-          <div className="text-xs font-semibold text-slate-500">Unique Pincodes (Postal)</div>
-          <div className="text-2xl font-black text-rose-600 dark:text-rose-400 mt-1">
-            {stats.uniquePincodes.toLocaleString()}
-          </div>
-          <div className="text-[11px] text-slate-400 mt-1">Postal Delivery Zones</div>
-        </div>
-      </div>
-
-      {/* Master Data Controls: 3 Views, Dynamic Filter Panel, Sorting Controls, Filter Chips */}
-      <MasterDataControls
-        activeView={activeView}
-        onViewChange={setActiveView}
-        viewCounts={viewCounts}
-        searchQuery={searchTerm}
-        onSearchChange={setSearchTerm}
-        searchPlaceholder="Search address line, city, pincode, territory, or route..."
-        filterGroups={addressFilterGroups}
-        activeFilters={activeFilters}
-        onFilterChange={(k: string, v: any) => setActiveFilters((prev) => ({ ...prev, [k]: v }))}
-        onClearAllFilters={() => setActiveFilters({})}
-        onRemoveFilterChip={handleRemoveFilterChip}
-        sortOptions={addressSortOptions}
-        currentSort={currentSort}
-        onSortChange={setCurrentSort}
-        totalMatchingCount={filteredAddresses.length}
-        totalRecordsCount={addresses.length}
-        inlineFilterPanel={true}
-      />
 
       {/* Main Address Table */}
       <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 shadow-xs overflow-hidden">
@@ -655,7 +645,7 @@ export default function AddressClient({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
-              {filteredAddresses.map((addr) => (
+              {paginatedAddresses.map((addr) => (
                 <tr
                   key={addr.id}
                   className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition"
@@ -811,6 +801,15 @@ export default function AddressClient({
             </tbody>
           </table>
         </div>
+        <div className="p-2 border-t border-slate-200 dark:border-slate-800">
+          <MasterPagination
+            totalItems={filteredAddresses.length}
+            currentPage={currentPage}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={setPageSize}
+          />
+        </div>
       </div>
 
       {/* CREATE / EDIT ADDRESS MODAL */}
@@ -952,34 +951,17 @@ export default function AddressClient({
                 </div>
               </div>
 
-              {/* Address Lines & Pincode */}
+              {/* Common Location Fields (Zone, State, City, Pincode — no full street address or lat/lng) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Address Line 1 <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={formState.addressLine1}
-                    placeholder="Shop/Building No, Premise Name, Street"
-                    onChange={(e) => {
-                      setFormState({ ...formState, addressLine1: e.target.value });
-                      checkDuplicateAsync(e.target.value, formState.pincode, formState.city);
-                    }}
-                    className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
-                  />
-                </div>
-
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                    Address Line 2 (Optional)
+                    Zone
                   </label>
                   <input
                     type="text"
-                    value={formState.addressLine2}
-                    placeholder="Floor, Wing, Industrial Estate"
-                    onChange={(e) => setFormState({ ...formState, addressLine2: e.target.value })}
+                    value={formState.zone}
+                    placeholder="e.g. West, North, South"
+                    onChange={(e) => setFormState({ ...formState, zone: e.target.value })}
                     className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
                   />
                 </div>
@@ -1009,7 +991,7 @@ export default function AddressClient({
                     placeholder="e.g. 400053"
                     onChange={(e) => {
                       setFormState({ ...formState, pincode: e.target.value });
-                      checkDuplicateAsync(formState.addressLine1, e.target.value, formState.city);
+                      checkDuplicateAsync(formState.city, e.target.value, formState.city);
                     }}
                     className="w-full text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
                   />
@@ -1026,50 +1008,6 @@ export default function AddressClient({
                     onChange={(e) => setFormState({ ...formState, route: e.target.value })}
                     className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2"
                   />
-                </div>
-              </div>
-
-              {/* Geotagging & GPS Auto-capture */}
-              <div className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 space-y-2">
-                <div className="flex items-center justify-between">
-                  <div className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 text-rose-500" />
-                    Geotagging & Coordinates
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleDetectGPS}
-                    disabled={gpsLoading}
-                    className="flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md bg-rose-500 hover:bg-rose-600 text-white shadow-xs transition disabled:opacity-50"
-                  >
-                    <Compass className={`w-3.5 h-3.5 ${gpsLoading ? "animate-spin" : ""}`} />
-                    {gpsLoading ? "Capturing..." : "Auto-Capture GPS"}
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[10px] text-slate-500 mb-0.5">Latitude</label>
-                    <input
-                      type="number"
-                      step="any"
-                      value={formState.lat}
-                      placeholder="e.g. 19.1363"
-                      onChange={(e) => setFormState({ ...formState, lat: e.target.value })}
-                      className="w-full text-xs font-mono rounded border p-1.5 bg-white dark:bg-slate-950"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] text-slate-500 mb-0.5">Longitude</label>
-                    <input
-                      type="number"
-                      step="any"
-                      value={formState.lng}
-                      placeholder="e.g. 72.8276"
-                      onChange={(e) => setFormState({ ...formState, lng: e.target.value })}
-                      className="w-full text-xs font-mono rounded border p-1.5 bg-white dark:bg-slate-950"
-                    />
-                  </div>
                 </div>
               </div>
 

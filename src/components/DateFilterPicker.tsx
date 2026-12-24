@@ -124,37 +124,34 @@ export default function DateFilterPicker({
         {label}
       </label>
 
-      <select
-        value={preset}
-        onChange={(e) => handlePresetChange(e.target.value as DatePreset)}
-        className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#181A1E] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#3B5E78]"
-      >
-        <option value="ALL">All Dates</option>
-        <option value="TODAY">Today</option>
-        <option value="YESTERDAY">Yesterday</option>
-        <option value="THIS_MONTH">This Month</option>
-        <option value="LAST_MONTH">Last Month</option>
-        <option value="CUSTOM">Custom (Single Date / Range)</option>
-      </select>
-
-      {preset === "CUSTOM" && (value?.from || value?.to) && (
-        <div className="flex items-center justify-between text-[10px] text-[#3B5E78] dark:text-[#76A2C4] font-semibold pt-0.5">
-          <span className="truncate">
-            {value?.from || "..."} → {value?.to || "..."}
-          </span>
+      <div className="flex items-center gap-1.5">
+        <select
+          value={preset}
+          onChange={(e) => handlePresetChange(e.target.value as DatePreset)}
+          className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#181A1E] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#3B5E78]"
+        >
+          <option value="ALL">All Dates</option>
+          <option value="TODAY">Today</option>
+          <option value="YESTERDAY">Yesterday</option>
+          <option value="THIS_MONTH">This Month</option>
+          <option value="LAST_MONTH">Last Month</option>
+          <option value="CUSTOM">Custom Range</option>
+        </select>
+        {preset === "CUSTOM" && (
           <button
             type="button"
             onClick={() => setShowCalendar((p) => !p)}
-            className="underline shrink-0 ml-1"
+            title="Click to pick or re-select Custom Range"
+            className="shrink-0 px-2 py-1.5 text-[11px] font-semibold rounded-lg border border-[#3B5E78]/40 bg-[#3B5E78]/10 text-[#3B5E78] dark:text-[#76A2C4] hover:bg-[#3B5E78]/20 whitespace-nowrap"
           >
-            {showCalendar ? "Close" : "Edit"}
+            {value?.from ? `${value.from}${value.to && value.to !== value.from ? ` → ${value.to}` : ""}` : "Custom Range"}
           </button>
-        </div>
-      )}
+        )}
+      </div>
 
-      {/* Floating Popover for Custom Date Inputs & Calendar (never stretches other filters) */}
+      {/* Floating Popover opening upwards & leftwards so it never overflows or stretches neighbors */}
       {preset === "CUSTOM" && showCalendar && (
-        <div className="absolute left-0 top-full mt-1.5 w-72 z-50 p-3 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] shadow-2xl space-y-2.5">
+        <div className="absolute right-0 bottom-full mb-1.5 w-72 z-50 p-3 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] shadow-2xl space-y-2.5">
           <div className="flex items-center justify-between pb-1.5 border-b border-slate-200 dark:border-slate-700">
             <span className="text-[11px] font-bold text-slate-900 dark:text-slate-100">
               Custom Date / Range

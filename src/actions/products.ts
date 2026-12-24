@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { revalidatePath } from "next/cache";
 import { validateCustomFields, recordAuditLog } from "@/lib/customFields";
 import { parseDatabaseError } from "@/lib/validationError";
+import { getCurrentCmpId } from "@/lib/actor";
 
 export interface ProductFilterInput {
   search?: string;
@@ -55,7 +56,8 @@ export interface BulkPriceUpdateInput {
 }
 
 export async function getProducts(filters?: ProductFilterInput) {
-  const where: any = {};
+  const cmpid = await getCurrentCmpId();
+  const where: any = { cmpid };
 
   if (filters?.search) {
     where.OR = [

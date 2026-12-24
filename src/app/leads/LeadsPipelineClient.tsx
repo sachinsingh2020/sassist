@@ -237,146 +237,110 @@ export default function LeadsPipelineClient({ initialData }: LeadsPipelineClient
 
   return (
     <div className="w-full space-y-3 pb-12">
-      {/* Header bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 flex items-center gap-2">
-            <Users className="h-5 w-5 text-cyan-600" />
-            Channel CRM & Lead Pipeline
-          </h1>
-          <p className="text-xs text-slate-500 mt-1">
-            Recruit, qualify, and onboard prospective stockists, modern trade distributors, and retail counters.
-          </p>
-        </div>
+      {/* Sticky Header + Controls */}
+      <div className="sticky top-0 z-20 bg-[#F4F3EF] dark:bg-[#181A1E] pt-1 pb-2 space-y-2.5 border-b border-slate-300/80 dark:border-slate-700/80">
+        {/* Header bar */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
+              <Users className="h-5 w-5 text-cyan-600" />
+              Lead Master &amp; Pipeline
+            </h1>
+            <p className="text-xs text-slate-500 mt-1">
+              Recruit, qualify, and convert prospective stockists, distributors, and retail counters into the Retail / Distributor Network.
+            </p>
+          </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <RefreshButton label="Refresh" />
-          <ExportButton
-            data={leads.map((l) => ({
-              BusinessName: l.businessName,
-              ContactPerson: l.contactPerson,
-              Phone: l.phone,
-              Email: l.email,
-              Stage: l.stage,
-              Type: l.leadType,
-              EstimatedValue: l.estimatedValue,
-            }))}
-            filename="channel_leads.csv"
-            label="Export Leads"
-          />
-          <button
-            onClick={() => setIsModalOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg text-xs font-semibold shadow-sm transition shrink-0"
-          >
-            <Plus className="h-4 w-4" />
-            Add Prospect
-          </button>
-        </div>
-      </div>
-
-      {message && (
-        <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-lg text-xs flex items-center gap-2">
-          <CheckCircle2 className="h-4 w-4" />
-          {message}
-        </div>
-      )}
-
-      {/* Pipeline Analytics Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-          <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">
-            Total Pipeline Leads
-          </span>
-          <span className="text-2xl font-black text-slate-900 mt-1 block">
-            {leads.length}
-          </span>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-          <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">
-            Estimated Pipeline Value
-          </span>
-          <span className="text-2xl font-black text-emerald-600 mt-1 block">
-            ₹{data.stats.totalPipelineValue.toLocaleString()}
-          </span>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-          <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">
-            Successfully Onboarded
-          </span>
-          <span className="text-2xl font-black text-indigo-600 mt-1 block">
-            {leads.filter((l) => l.stage === "ONBOARDED").length} Won
-          </span>
-        </div>
-
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
-          <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">
-            Conversion Rate
-          </span>
-          <span className="text-2xl font-black text-cyan-600 mt-1 block">
-            {data.stats.conversionRate}%
-          </span>
-        </div>
-      </div>
-
-      {/* Master Data Controls: 3 Views (Active default), Dynamic Filtering, Sorting */}
-      <div className="space-y-3">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search leads by company, contact person, phone, email, address..."
-              className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-cyan-500 shadow-xs"
+          <div className="flex flex-wrap items-center gap-2">
+            <RefreshButton label="Refresh" />
+            <ExportButton
+              data={leads.map((l) => ({
+                BusinessName: l.businessName,
+                ContactPerson: l.contactPerson,
+                Phone: l.phone,
+                Email: l.email,
+                Stage: l.stage,
+                Type: l.leadType,
+                EstimatedValue: l.estimatedValue,
+              }))}
+              filename="lead_master.csv"
+              label="Export Leads"
             />
-          </div>
-
-          <div className="flex rounded-xl border border-slate-200 dark:border-slate-800 p-0.5 bg-slate-100 dark:bg-slate-900 shrink-0">
             <button
-              type="button"
-              onClick={() => setViewFormat("KANBAN")}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition ${
-                viewFormat === "KANBAN"
-                  ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs"
-                  : "text-slate-500 hover:text-slate-900"
-              }`}
+              onClick={() => setIsModalOpen(true)}
+              className="inline-flex items-center gap-2 px-4 py-2 bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg text-xs font-semibold shadow-sm transition shrink-0"
             >
-              Kanban Board
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewFormat("TABLE")}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition ${
-                viewFormat === "TABLE"
-                  ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs"
-                  : "text-slate-500 hover:text-slate-900"
-              }`}
-            >
-              Data Table View
+              <Plus className="h-4 w-4" />
+              Add Prospect
             </button>
           </div>
         </div>
 
-        <MasterDataControls
-          activeView={activeView}
-          onViewChange={setActiveView}
-          viewCounts={viewCounts}
-          sortOptions={leadSortOptions}
-          currentSort={currentSort}
-          onSortChange={setCurrentSort}
-          onResetSort={() => setCurrentSort({ field: "businessName", direction: "asc" })}
-          filterGroups={leadFilterGroups}
-          activeFilters={activeFilters}
-          onApplyFilters={setActiveFilters}
-          onClearFilters={() => setActiveFilters({})}
-          onRemoveFilterChip={handleRemoveFilterChip}
-          totalMatchingCount={filteredLeads.length}
-          totalRecordsCount={leads.length}
-          inlineFilterPanel={true}
-        />
+        {message && (
+          <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-lg text-xs flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4" />
+            {message}
+          </div>
+        )}
+
+        {/* Master Data Controls */}
+        <div className="space-y-2.5">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Search leads by company, contact person, phone, email, address..."
+                className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-cyan-500 shadow-xs"
+              />
+            </div>
+
+            <div className="flex rounded-xl border border-slate-200 dark:border-slate-800 p-0.5 bg-slate-100 dark:bg-slate-900 shrink-0">
+              <button
+                type="button"
+                onClick={() => setViewFormat("KANBAN")}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition ${
+                  viewFormat === "KANBAN"
+                    ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs"
+                    : "text-slate-500 hover:text-slate-900"
+                }`}
+              >
+                Kanban Board
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewFormat("TABLE")}
+                className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition ${
+                  viewFormat === "TABLE"
+                    ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs"
+                    : "text-slate-500 hover:text-slate-900"
+                }`}
+              >
+                Data Table View
+              </button>
+            </div>
+          </div>
+
+          <MasterDataControls
+            activeView={activeView}
+            onViewChange={setActiveView}
+            viewCounts={viewCounts}
+            sortOptions={leadSortOptions}
+            currentSort={currentSort}
+            onSortChange={setCurrentSort}
+            onResetSort={() => setCurrentSort({ field: "businessName", direction: "asc" })}
+            filterGroups={leadFilterGroups}
+            activeFilters={activeFilters}
+            onApplyFilters={setActiveFilters}
+            onClearFilters={() => setActiveFilters({})}
+            onRemoveFilterChip={handleRemoveFilterChip}
+            totalMatchingCount={filteredLeads.length}
+            totalRecordsCount={leads.length}
+            inlineFilterPanel={true}
+          />
+        </div>
       </div>
 
       {/* Main Content: Kanban Board vs Table View */}

@@ -9,6 +9,7 @@ export interface MasterRightsDTO {
   canAddDesignation: boolean;
   canAddTerritory: boolean;
   canAddClientType: boolean;
+  canAddAddress: boolean;
 }
 
 /**
@@ -26,6 +27,7 @@ export async function getEffectiveMasterRightsForCurrentUser(): Promise<MasterRi
       canAddDesignation: false,
       canAddTerritory: false,
       canAddClientType: false,
+      canAddAddress: false,
     };
   }
 
@@ -42,6 +44,7 @@ export async function getEffectiveMasterRightsForCurrentUser(): Promise<MasterRi
       canAddDesignation: false,
       canAddTerritory: false,
       canAddClientType: false,
+      canAddAddress: false,
     };
   }
 
@@ -55,6 +58,7 @@ export async function getEffectiveMasterRightsForCurrentUser(): Promise<MasterRi
       canAddDesignation: userRule.canAddDesignation,
       canAddTerritory: userRule.canAddTerritory,
       canAddClientType: userRule.canAddClientType,
+      canAddAddress: userRule.canAddAddress,
     };
   }
 
@@ -68,6 +72,7 @@ export async function getEffectiveMasterRightsForCurrentUser(): Promise<MasterRi
         canAddDesignation: desigRule.canAddDesignation,
         canAddTerritory: desigRule.canAddTerritory,
         canAddClientType: desigRule.canAddClientType,
+        canAddAddress: desigRule.canAddAddress,
       };
     }
   }
@@ -81,6 +86,7 @@ export async function getEffectiveMasterRightsForCurrentUser(): Promise<MasterRi
       canAddDesignation: roleRule.canAddDesignation,
       canAddTerritory: roleRule.canAddTerritory,
       canAddClientType: roleRule.canAddClientType,
+      canAddAddress: roleRule.canAddAddress,
     };
   }
 
@@ -91,6 +97,7 @@ export async function getEffectiveMasterRightsForCurrentUser(): Promise<MasterRi
     canAddDesignation: isSuperAdmin,
     canAddTerritory: isSuperAdmin,
     canAddClientType: isSuperAdmin,
+    canAddAddress: isSuperAdmin,
   };
 }
 
@@ -108,6 +115,7 @@ export async function upsertMasterRights(data: {
   canAddDesignation: boolean;
   canAddTerritory: boolean;
   canAddClientType: boolean;
+  canAddAddress?: boolean;
 }) {
   const cookieStore = await cookies();
   const actorId = cookieStore.get("sassist_user_id")?.value || "ADMIN";
@@ -125,6 +133,7 @@ export async function upsertMasterRights(data: {
       canAddDesignation: data.canAddDesignation,
       canAddTerritory: data.canAddTerritory,
       canAddClientType: data.canAddClientType,
+      canAddAddress: Boolean(data.canAddAddress),
       updatedBy: actorId,
     },
     create: {
@@ -135,6 +144,7 @@ export async function upsertMasterRights(data: {
       canAddDesignation: data.canAddDesignation,
       canAddTerritory: data.canAddTerritory,
       canAddClientType: data.canAddClientType,
+      canAddAddress: Boolean(data.canAddAddress),
       updatedBy: actorId,
     },
   });

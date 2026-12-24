@@ -50,6 +50,8 @@ import MasterDataControls, {
   MasterViewType,
   SortConfig,
   FilterGroupConfig,
+  MasterPagination,
+  PageSizeOption,
 } from "@/components/MasterDataControls";
 
 interface ProductClientProps {
@@ -197,6 +199,9 @@ export default function ProductClient({
   ];
 
   // Filtering & Sorting across complete dataset
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState<PageSizeOption>("10");
+
   const { filteredRecords: filteredProducts, counts: viewCounts } = useMemo(() => {
     return filterAndSortDataset({
       records: products,
@@ -207,6 +212,13 @@ export default function ProductClient({
       currentSort,
     });
   }, [products, activeView, searchTerm, activeFilters, currentSort]);
+
+  const paginatedProducts = useMemo(() => {
+    if (pageSize === "All") return filteredProducts;
+    const size = Number(pageSize) || 10;
+    const start = (currentPage - 1) * size;
+    return filteredProducts.slice(start, start + size);
+  }, [filteredProducts, currentPage, pageSize]);
 
   const handleRemoveFilterChip = (groupKey: string, valToRemove?: string) => {
     setActiveFilters((prev) => {
@@ -630,60 +642,15 @@ export default function ProductClient({
         </div>
       )}
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">Total SKUs</span>
-            <span className="p-1.5 rounded-lg bg-indigo-50 text-indigo-600">
-              <Boxes className="h-4 w-4" />
-            </span>
-          </div>
-          <p className="text-xl font-bold text-slate-900 mt-2">{totalSkus}</p>
-          <span className="text-[11px] text-emerald-600 font-medium">
-            {activeSkus} Active in catalog
-          </span>
-        </div>
-
-        <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">Inventory Units</span>
-            <span className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600">
-              <Package className="h-4 w-4" />
-            </span>
-          </div>
-          <p className="text-xl font-bold text-slate-900 mt-2">{totalStock.toLocaleString()}</p>
-          <span className="text-[11px] text-slate-500">Across central depot</span>
-        </div>
-
-        <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">Avg Trade Margin</span>
-            <span className="p-1.5 rounded-lg bg-blue-50 text-blue-600">
-              <Percent className="h-4 w-4" />
-            </span>
-          </div>
-          <p className="text-xl font-bold text-slate-900 mt-2">{avgMargin}%</p>
-          <span className="text-[11px] text-slate-500">Retailer margin to MRP</span>
-        </div>
-
-        <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">Active Brands</span>
-            <span className="p-1.5 rounded-lg bg-purple-50 text-purple-600">
-              <Layers className="h-4 w-4" />
-            </span>
-          </div>
-          <p className="text-xl font-bold text-slate-900 mt-2">{uniqueBrands.length || 1}</p>
-          <span className="text-[11px] text-purple-600 font-medium">Distinct brand labels</span>
-        </div>
-      </div>
-
-      {/* Master Data Controls: 3 Views, Dynamic Filter Panel, Sorting Controls, Filter Chips */}
-      <MasterDataControls
-        activeView={activeView}
-        onViewChange={setActiveView}
-        viewCounts={viewCounts}
+      {/* Sticky Master Data Controls */}
+      <div className="sticky top-0 z-20 bg-[#F4F3EF] dark:bg-[#181A1E] py-2 border-b border-slate-300/80 dark:border-slate-700/80">
+        <MasterDataControls
+          activeView={activeView}
+          onViewChange={(v) => {
+            setActiveView(v);
+            setCurrentPage(1);
+          }}
+          viewCounts={viewCounts}
         searchQuery={searchTerm}
         onSearchChange={setSearchTerm}
         searchPlaceholder="Search by SKU, Product Name, Barcode, Brand..."
@@ -699,6 +666,7 @@ export default function ProductClient({
         totalRecordsCount={products.length}
         inlineFilterPanel={true}
       />
+      </div>
 
       {/* Main Products Table */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
@@ -746,7 +714,7 @@ export default function ProductClient({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredProducts.map((p) => {
+              {paginatedProducts.map((p) => {
                 const marginPct =
                   p.mrp > 0 && p.retailerPrice > 0
                     ? Math.round(((p.mrp - p.retailerPrice) / p.mrp) * 1000) / 10
@@ -853,6 +821,15 @@ export default function ProductClient({
               )}
             </tbody>
           </table>
+        </div>
+        <div className="p-2 border-t border-slate-200">
+          <MasterPagination
+            totalItems={filteredProducts.length}
+            currentPage={currentPage}
+            pageSize={pageSize}
+            onPageChange={setCurrentPage}
+            onPageSizeChange={setPageSize}
+          />
         </div>
       </div>
 

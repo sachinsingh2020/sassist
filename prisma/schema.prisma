@@ -75,8 +75,15 @@ enum ModuleName {
   AUTOMATION
 }
 
+model Company {
+  cmpid     Int      @id @default(1)
+  name      String   @default("Default Company")
+  createdAt DateTime @default(now())
+}
+
 model User {
   id           String    @id @default(uuid())
+  cmpid        Int       @default(1)
   email        String    @unique
   passwordHash String
   name         String
@@ -94,10 +101,15 @@ model User {
   visits       Visit[]
   orders       Order[]       @relation("RepOrders")
   employee     Employee?
+
+  @@index([cmpid])
 }
 
 model Employee {
   id                  String            @id @default(uuid())
+  cmpid               Int               @default(1)
+  empid               String?
+  empSeq              Int?
   empCode             String            @unique
   name                String
   email               String            @unique
@@ -137,6 +149,8 @@ model Employee {
   createdAt           DateTime          @default(now())
   updatedAt           DateTime          @updatedAt
 
+  @@unique([cmpid, empid])
+  @@index([cmpid])
   @@index([managerId])
   @@index([status])
   @@index([department])
@@ -174,6 +188,7 @@ model Territory {
 
 model Address {
   id           String   @id @default(uuid())
+  cmpid        Int      @default(1)
   addressLine1 String
   addressLine2 String?
   country      String   @default("India")
@@ -198,6 +213,7 @@ model Address {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  @@index([cmpid])
   @@index([country, state, city])
   @@index([pincode])
   @@index([status])
@@ -205,6 +221,7 @@ model Address {
 
 model Client {
   id            String              @id @default(uuid())
+  cmpid         Int                 @default(1)
   clientCode    String              @unique
   businessName  String
   contactName   String
@@ -232,6 +249,7 @@ model Client {
   createdAt     DateTime            @default(now())
   updatedAt     DateTime            @updatedAt
 
+  @@index([cmpid])
   @@index([clientType])
   @@index([status])
   @@index([phone])
@@ -332,6 +350,7 @@ model Category {
 
 model Product {
   id                 String                @id @default(uuid())
+  cmpid              Int                   @default(1)
   name               String
   sku                String                @unique
   barcode            String?               @unique
@@ -361,6 +380,7 @@ model Product {
   createdAt          DateTime              @default(now())
   updatedAt          DateTime              @updatedAt
 
+  @@index([cmpid])
   @@index([categoryId])
   @@index([brand])
   @@index([status])
@@ -444,6 +464,7 @@ model OrderItem {
 
 model Scheme {
   id                      String                 @id @default(uuid())
+  cmpid                   Int                    @default(1)
   title                   String
   code                    String                 @unique
   description             String?
@@ -468,6 +489,7 @@ model Scheme {
   createdAt               DateTime               @default(now())
   updatedAt               DateTime               @default(now()) @updatedAt
 
+  @@index([cmpid])
   @@index([status])
   @@index([approvalStatus])
   @@index([startDate, endDate])
@@ -492,6 +514,7 @@ model SchemeApplicationLog {
 
 model Lead {
   id           String    @id @default(uuid())
+  cmpid        Int       @default(1)
   businessName String
   contactName  String
   phone        String
@@ -505,6 +528,8 @@ model Lead {
   customFields Json?     @default("{}")
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
+
+  @@index([cmpid])
 }
 
 model PosTransaction {
@@ -536,6 +561,7 @@ model PromoterLog {
 
 model FieldDefinition {
   id            String          @id @default(uuid())
+  cmpid         Int             @default(1)
   module        ModuleName
   name          String          // Internal programmatic key e.g. "cert_num"
   label         String          // User-facing label e.g. "Certificate Number"
@@ -559,6 +585,7 @@ model FieldDefinition {
   updatedAt     DateTime        @updatedAt
 
   @@unique([module, name])
+  @@index([cmpid])
   @@index([module, isActive])
 }
 
@@ -878,6 +905,7 @@ model AppNotification {
 
 model PicklistOption {
   id          String   @id @default(uuid())
+  cmpid       Int      @default(1)
   category    String   // DESIGNATION, DEPARTMENT, CLIENT_TYPE, STAGE, TERRITORY_ZONE, etc.
   label       String
   value       String
@@ -889,12 +917,14 @@ model PicklistOption {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @default(now()) @updatedAt
 
+  @@index([cmpid])
   @@index([category])
   @@index([isActive])
 }
 
 model ColumnSettingRule {
   id             String   @id @default(uuid())
+  cmpid          Int      @default(1)
   panelKey       String   // e.g. EMPLOYEE_MASTER, EMPLOYEE_REPORT, CLIENT_MASTER, PRODUCT_MASTER
   scope          String   // GLOBAL, DESIGNATION, USER
   targetKey      String   // "GLOBAL" for global, designation name, or userId/employeeId
@@ -905,6 +935,7 @@ model ColumnSettingRule {
   updatedAt      DateTime @updatedAt
 
   @@unique([panelKey, scope, targetKey])
+  @@index([cmpid])
   @@index([panelKey, scope])
 }
 
@@ -922,6 +953,7 @@ model UserColumnPreference {
 
 model MasterAccessRight {
   id                String   @id @default(uuid())
+  cmpid             Int      @default(1)
   scope             String   // ROLE, DESIGNATION, USER
   targetKey         String   // Role enum, designation name, or userId
   targetLabel       String?
@@ -929,16 +961,19 @@ model MasterAccessRight {
   canAddDesignation Boolean  @default(false)
   canAddTerritory   Boolean  @default(false)
   canAddClientType  Boolean  @default(false)
+  canAddAddress     Boolean  @default(false)
   updatedBy         String?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
   @@unique([scope, targetKey])
+  @@index([cmpid])
   @@index([scope])
 }
 
 model EmployeeFieldSetting {
   id               String   @id @default(uuid())
+  cmpid            Int      @default(1)
   module           String   @default("EMPLOYEE")
   fieldKey         String
   label            String
@@ -952,11 +987,13 @@ model EmployeeFieldSetting {
   updatedAt        DateTime @updatedAt
 
   @@unique([module, fieldKey])
+  @@index([cmpid])
   @@index([module])
 }
 
 model CrossPanelColumnLink {
   id              String   @id @default(uuid())
+  cmpid           Int      @default(1)
   targetPanelKey  String   // e.g. EMPLOYEE_MASTER, CLIENT_MASTER, PRODUCT_MASTER, ADDRESS_MASTER
   sourcePanelKey  String   // e.g. ADDRESS_MASTER, CLIENT_MASTER, EMPLOYEE_MASTER
   sourceColumnKey String   // e.g. stateCode, cityCode, taluka, territory, pincode, phone
@@ -965,6 +1002,7 @@ model CrossPanelColumnLink {
   updatedAt       DateTime @updatedAt
 
   @@unique([targetPanelKey, sourcePanelKey, sourceColumnKey])
+  @@index([cmpid])
   @@index([targetPanelKey])
 }
 

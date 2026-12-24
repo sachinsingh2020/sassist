@@ -8,7 +8,7 @@ import { Role } from "@prisma/client";
 import { validateCustomFields, recordAuditLog } from "@/lib/customFields";
 import { detectCircularHierarchy } from "@/lib/hierarchy";
 import { parseDatabaseError } from "@/lib/validationError";
-import { getCurrentActor } from "@/lib/actor";
+import { getCurrentActor, getCurrentCmpId } from "@/lib/actor";
 import { seedDefaultPicklists } from "@/actions/picklists";
 import { getEmployeeFieldConfigs } from "@/actions/fieldConfig";
 import { validateFieldValue } from "@/lib/employeeFieldRegistry";
@@ -53,7 +53,8 @@ export async function getEmployees(params?: {
   status?: string;
   managerId?: string;
 }) {
-  const where: any = {};
+  const cmpid = await getCurrentCmpId();
+  const where: any = { cmpid };
 
   if (params?.status && params.status !== "ALL") {
     where.status = params.status;
@@ -72,6 +73,7 @@ export async function getEmployees(params?: {
     where.OR = [
       { name: { contains: s, mode: "insensitive" } },
       { empCode: { contains: s, mode: "insensitive" } },
+      { empid: { contains: s, mode: "insensitive" } },
       { email: { contains: s, mode: "insensitive" } },
       { phone: { contains: s, mode: "insensitive" } },
       { designation: { contains: s, mode: "insensitive" } },
@@ -104,6 +106,8 @@ export async function getEmployeeStats() {
   const now = new Date();
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
 
+  const cmpid = await getCurrentCmpId();
+
   const [
     total,
     active,
@@ -115,14 +119,14 @@ export async function getEmployeeStats() {
     todayVisits,
     todayApprovedLeaves,
   ] = await Promise.all([
-    prisma.employee.count(),
-    prisma.employee.count({ where: { status: "ACTIVE" } }),
-    prisma.employee.count({ where: { status: "ON_LEAVE" } }),
-    prisma.employee.count({ where: { status: "VACANT" } }),
-    prisma.employee.count({ where: { status: { in: ["INACTIVE", "DEACTIVATED"] } } }),
-    prisma.employee.groupBy({ by: ["department"] }).then((d) => d.length),
+    prisma.employee.count({ where: { cmpid } }),
+    prisma.employee.count({ where: { cmpid, status: "ACTIVE" } }),
+    prisma.employee.count({ where: { cmpid, status: "ON_LEAVE" } }),
+    prisma.employee.count({ where: { cmpid, status: "VACANT" } }),
+    prisma.employee.count({ where: { cmpid, status: { in: ["INACTIVE", "DEACTIVATED"] } } }),
+    prisma.employee.groupBy({ by: ["department"], where: { cmpid } }).then((d) => d.length),
     prisma.employee.findMany({
-      where: { status: "ACTIVE" },
+      where: { cmpid, status: "ACTIVE" },
       select: {
         id: true,
         userId: true,
@@ -231,6 +235,9 @@ export async function getEmployeeById(id: string) {
 export async function createEmployee(data: EmployeeInput) {
   try {
     const actor = await getCurrentActor();
+    if ((data as any).cmpid !== undefined || (data as any).empid !== undefined) {
+      throw new Error("Validation Error: cmpid and empid are system-generated immutable fields and cannot be manually set.");
+    }
     await seedDefaultPicklists();
 
     // 1. Mandatory Fields & Dynamic Field Validation Rules (Validation Type + Max Length + Required on Create)
@@ -304,9 +311,20 @@ export async function createEmployee(data: EmployeeInput) {
       customFieldsData = valResult.sanitizedValues;
     }
 
-    // 5. Creation
+    // 5. Auto-increment unique empid scoped by cmpid
+    const maxSeqRow = await prisma.employee.aggregate({
+      where: { cmpid: actor.cmpid },
+      _max: { empSeq: true },
+    });
+    const nextSeq = (maxSeqRow._max.empSeq || 0) + 1;
+    const generatedEmpId = `${actor.cmpid}-${nextSeq}`;
+
+    // 6. Creation
     const employee = await prisma.employee.create({
       data: {
+        cmpid: actor.cmpid,
+        empSeq: nextSeq,
+        empid: generatedEmpId,
         empCode: data.empCode.trim().toUpperCase(),
         name: data.name.trim(),
         email: data.email.trim().toLowerCase(),
@@ -360,6 +378,7 @@ export async function createEmployee(data: EmployeeInput) {
 
         user = await prisma.user.create({
           data: {
+            cmpid: actor.cmpid,
             email: employee.email,
             passwordHash: defaultPasswordHash,
             name: employee.name,
@@ -399,6 +418,12 @@ export async function createEmployee(data: EmployeeInput) {
 export async function updateEmployee(id: string, data: Partial<EmployeeInput>) {
   try {
     const actor = await getCurrentActor();
+    if ((data as any).cmpid !== undefined && Number((data as any).cmpid) !== actor.cmpid) {
+      throw new Error("Validation Error: cmpid is immutable and cannot be modified.");
+    }
+    if ((data as any).empid !== undefined) {
+      throw new Error("Validation Error: empid is immutable and cannot be modified.");
+    }
     await seedDefaultPicklists();
 
     const existing = await prisma.employee.findUnique({ where: { id } });

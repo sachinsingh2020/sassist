@@ -75,6 +75,8 @@ export interface MasterDataControlsProps {
   // Counts
   totalMatchingCount: number;
   totalRecordsCount: number;
+  vacantCount?: number;
+  requiredCount?: number;
 
   // Layout & Extra Controls
   inlineFilterPanel?: boolean;
@@ -82,8 +84,8 @@ export interface MasterDataControlsProps {
 }
 
 /**
- * Top Toolbar containing the 3 Views (Active, Deactivated, Recycle Bin),
- * Search Bar, Sort button & Dropdown, and Filter button & Inline/Drawer Panel.
+ * Top Toolbar containing Inline Summary Counters (Total, Vacant, Required),
+ * Status Views (Active, Deactivated), Search Bar, Sort button & Dropdown, and Filter button.
  */
 export default function MasterDataControls({
   activeView,
@@ -105,6 +107,8 @@ export default function MasterDataControls({
   onRemoveFilterChip,
   totalMatchingCount,
   totalRecordsCount,
+  vacantCount = 0,
+  requiredCount = 0,
   inlineFilterPanel = false,
   extraToolbarControls,
 }: MasterDataControlsProps) {
@@ -197,56 +201,55 @@ export default function MasterDataControls({
     <div className="space-y-3">
       {/* View Tabs & Action Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-slate-900/90 p-2.5 sm:p-3 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
-        {/* 1. Master Views: Active (Default), Deactivated, Recycle Bin (90 Days) */}
-        <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-950 rounded-xl border border-slate-200/80 dark:border-slate-800/80">
-          <button
-            type="button"
-            onClick={() => onViewChange("ACTIVE")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
-              activeView === "ACTIVE"
-                ? "bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-400 shadow-xs"
-                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
-            }`}
-          >
-            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            <span>Active</span>
-            <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-slate-200/70 dark:bg-slate-700/60 font-mono">
-              {viewCounts.active}
+        {/* 1. Inline Summary Counters (Total, Vacant, Required) + Active / Deactivated */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-1.5 px-2.5 py-1 bg-slate-100 dark:bg-slate-950 rounded-xl border border-slate-200/80 dark:border-slate-800/80 text-[11px] font-semibold">
+            <span className="text-slate-600 dark:text-slate-400">
+              Total: <span className="font-mono font-bold text-slate-900 dark:text-slate-100">{viewCounts.active + viewCounts.deactivated}</span>
             </span>
-          </button>
+            <span className="text-slate-300 dark:text-slate-700">|</span>
+            <span className="text-amber-700 dark:text-amber-400">
+              Vacant: <span className="font-mono font-bold">{vacantCount}</span>
+            </span>
+            <span className="text-slate-300 dark:text-slate-700">|</span>
+            <span className="text-indigo-700 dark:text-indigo-400">
+              Required: <span className="font-mono font-bold">{requiredCount}</span>
+            </span>
+          </div>
 
-          <button
-            type="button"
-            onClick={() => onViewChange("DEACTIVATED")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
-              activeView === "DEACTIVATED"
-                ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs"
-                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
-            }`}
-          >
-            <XCircle className="w-3.5 h-3.5 text-slate-500" />
-            <span>Deactivated</span>
-            <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-slate-200/70 dark:bg-slate-700/60 font-mono">
-              {viewCounts.deactivated}
-            </span>
-          </button>
+          <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-950 rounded-xl border border-slate-200/80 dark:border-slate-800/80">
+            <button
+              type="button"
+              onClick={() => onViewChange("ACTIVE")}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                activeView === "ACTIVE"
+                  ? "bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-400 shadow-xs"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+              }`}
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span>Active</span>
+              <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-slate-200/70 dark:bg-slate-700/60 font-mono">
+                {viewCounts.active}
+              </span>
+            </button>
 
-          <button
-            type="button"
-            onClick={() => onViewChange("RECYCLE_BIN")}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
-              activeView === "RECYCLE_BIN"
-                ? "bg-white dark:bg-slate-800 text-rose-700 dark:text-rose-400 shadow-xs"
-                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
-            }`}
-          >
-            <Trash2 className="w-3.5 h-3.5 text-rose-500" />
-            <span>Recycle Bin</span>
-            <span className="text-[10px] text-slate-400 hidden md:inline">(90d)</span>
-            <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-slate-200/70 dark:bg-slate-700/60 font-mono">
-              {viewCounts.recycleBin}
-            </span>
-          </button>
+            <button
+              type="button"
+              onClick={() => onViewChange("DEACTIVATED")}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition ${
+                activeView === "DEACTIVATED"
+                  ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs"
+                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+              }`}
+            >
+              <XCircle className="w-3.5 h-3.5 text-slate-500" />
+              <span>Deactivated</span>
+              <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-slate-200/70 dark:bg-slate-700/60 font-mono">
+                {viewCounts.deactivated}
+              </span>
+            </button>
+          </div>
         </div>
 
         {/* Search Input (optional) */}
@@ -991,7 +994,19 @@ export function filterAndSortDataset<T extends Record<string, any>>({
             return recordVal === target;
           });
           if (!matched) return false;
-        } else if (filterKey === "territoryName" || filterKey === "pincode" || filterKey === "townLocality") {
+        } else if (
+          filterKey === "territoryName" ||
+          filterKey === "pincode" ||
+          filterKey === "townLocality" ||
+          filterKey === "phone" ||
+          filterKey === "mobile" ||
+          filterKey === "ownerName" ||
+          filterKey === "zone" ||
+          filterKey === "state" ||
+          filterKey === "city" ||
+          filterKey === "clientType" ||
+          filterKey === "source"
+        ) {
           if (!terms.some((t) => recordVal.includes(t))) return false;
         } else if (!terms.some((t) => recordVal === t)) {
           return false;
@@ -1052,4 +1067,99 @@ export function filterAndSortDataset<T extends Record<string, any>>({
       recycleBin: recycleBinCount,
     },
   };
+}
+
+export const PAGE_SIZE_OPTIONS = ["10", "20", "50", "100", "500", "1000", "All"] as const;
+export type PageSizeOption = (typeof PAGE_SIZE_OPTIONS)[number];
+
+export function MasterPagination({
+  totalItems,
+  currentPage,
+  pageSize,
+  onPageChange,
+  onPageSizeChange,
+}: {
+  totalItems: number;
+  currentPage: number;
+  pageSize: PageSizeOption;
+  onPageChange: (page: number) => void;
+  onPageSizeChange: (size: PageSizeOption) => void;
+}) {
+  const numericSize = pageSize === "All" ? Math.max(totalItems, 1) : Number(pageSize);
+  const totalPages = Math.max(1, Math.ceil(totalItems / numericSize));
+  const safePage = Math.min(Math.max(1, currentPage), totalPages);
+  const startIdx = totalItems === 0 ? 0 : (safePage - 1) * numericSize + 1;
+  const endIdx = Math.min(totalItems, safePage * numericSize);
+
+  const pageNumbers = useMemo(() => {
+    const pages: number[] = [];
+    const maxButtons = 5;
+    let start = Math.max(1, safePage - 2);
+    const end = Math.min(totalPages, start + maxButtons - 1);
+    start = Math.max(1, end - maxButtons + 1);
+    for (let p = start; p <= end; p++) pages.push(p);
+    return pages;
+  }, [safePage, totalPages]);
+
+  return (
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs">
+      <div className="flex items-center gap-3 text-slate-600 dark:text-slate-400">
+        <span>
+          Showing <span className="font-bold text-slate-900 dark:text-slate-100">{startIdx}</span>–
+          <span className="font-bold text-slate-900 dark:text-slate-100">{endIdx}</span> of{" "}
+          <span className="font-bold text-slate-900 dark:text-slate-100">{totalItems}</span> records
+        </span>
+        <div className="flex items-center gap-1.5">
+          <span className="text-[11px] font-medium">Rows per page:</span>
+          <select
+            value={pageSize}
+            onChange={(e) => {
+              onPageSizeChange(e.target.value as PageSizeOption);
+              onPageChange(1);
+            }}
+            className="px-2 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-semibold text-xs focus:outline-none"
+          >
+            {PAGE_SIZE_OPTIONS.map((opt) => (
+              <option key={opt} value={opt}>
+                {opt}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          disabled={safePage <= 1}
+          onClick={() => onPageChange(safePage - 1)}
+          className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 font-semibold"
+        >
+          Previous
+        </button>
+        {pageNumbers.map((p) => (
+          <button
+            key={p}
+            type="button"
+            onClick={() => onPageChange(p)}
+            className={`px-2.5 py-1 rounded-lg font-semibold transition ${
+              p === safePage
+                ? "bg-[#3B5E78] text-white"
+                : "border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+            }`}
+          >
+            {p}
+          </button>
+        ))}
+        <button
+          type="button"
+          disabled={safePage >= totalPages}
+          onClick={() => onPageChange(safePage + 1)}
+          className="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 font-semibold"
+        >
+          Next
+        </button>
+      </div>
+    </div>
+  );
 }

@@ -5,10 +5,28 @@ import { prisma } from "@/lib/prisma";
 
 export interface AuthenticatedActor {
   userId: string;
+  cmpid: number;
   loginId: string;
   name: string;
   email: string;
   role: string;
+}
+
+/**
+ * Resolves the currently authenticated user's company ID (cmpid) for multi-tenant scoping.
+ * Falls back to 1 only when no session exists (e.g., public/unauthenticated read guard).
+ */
+export async function getCurrentCmpId(): Promise<number> {
+  const cookieStore = await cookies();
+  const userId = cookieStore.get("sassist_user_id")?.value;
+  if (!userId) return 1;
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { cmpid: true },
+  });
+
+  return user?.cmpid ?? 1;
 }
 
 /**
@@ -38,6 +56,7 @@ export async function getCurrentActor(): Promise<AuthenticatedActor> {
 
   return {
     userId: user.id,
+    cmpid: user.cmpid ?? 1,
     loginId: user.employee?.empCode || user.email,
     name: user.employee?.name || user.name,
     email: user.email,
