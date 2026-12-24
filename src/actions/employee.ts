@@ -26,6 +26,10 @@ export interface EmployeeInput {
   status?: string; // ACTIVE, INACTIVE, ON_LEAVE, VACANT
   territoryId?: string | null;
   territoryName?: string | null;
+  addressId?: string | null;
+  state?: string | null;
+  city?: string | null;
+  town?: string | null;
   managerId?: string | null;
   effectiveStartDate?: Date | string;
   effectiveEndDate?: Date | string | null;
@@ -175,7 +179,7 @@ export async function getEmployeeStats() {
   const leaveCount = onLeave + approvedLeaveEmpIds.size;
 
   return {
-    total,
+    total: active + deactivated,
     active,
     onLeave,
     vacant,
@@ -315,6 +319,10 @@ export async function createEmployee(data: EmployeeInput) {
         status: data.status || "ACTIVE",
         territoryId: data.territoryId || null,
         territoryName: data.territoryName || null,
+        addressId: data.addressId || null,
+        state: data.state || null,
+        city: data.city || null,
+        town: data.town || null,
         managerId: data.managerId || null,
         effectiveStartDate: data.effectiveStartDate ? new Date(data.effectiveStartDate) : new Date(),
         effectiveEndDate: data.effectiveEndDate ? new Date(data.effectiveEndDate) : null,
@@ -491,6 +499,10 @@ export async function updateEmployee(id: string, data: Partial<EmployeeInput>) {
         status: data.status !== undefined ? data.status : existing.status,
         territoryId: data.territoryId !== undefined ? data.territoryId : existing.territoryId,
         territoryName: data.territoryName !== undefined ? data.territoryName : existing.territoryName,
+        addressId: data.addressId !== undefined ? data.addressId : existing.addressId,
+        state: data.state !== undefined ? data.state : existing.state,
+        city: data.city !== undefined ? data.city : existing.city,
+        town: data.town !== undefined ? data.town : existing.town,
         managerId: data.managerId !== undefined ? data.managerId : existing.managerId,
         effectiveStartDate: data.effectiveStartDate ? new Date(data.effectiveStartDate) : existing.effectiveStartDate,
         modifiedBy: actor.loginId,
@@ -825,4 +837,58 @@ export async function getCurrentUserProfile() {
   });
 
   return { employee, pendingRequest };
+}
+
+/**
+ * Fetches fresh dropdown options (Designations, Departments, Address Geo Options, Managers)
+ * for the Employee Create/Edit Modal Refresh button without losing unsaved form inputs.
+ */
+export async function getFreshEmployeeModalOptions() {
+  const [designations, departments, addresses, managers] = await Promise.all([
+    prisma.picklistOption.findMany({
+      where: { category: "DESIGNATION", isActive: true },
+      orderBy: [{ sortOrder: "asc" }, { label: "asc" }],
+      select: { id: true, label: true, value: true },
+    }),
+    prisma.picklistOption.findMany({
+      where: { category: "DEPARTMENT", isActive: true },
+      orderBy: [{ sortOrder: "asc" }, { label: "asc" }],
+      select: { id: true, label: true, value: true },
+    }),
+    prisma.address.findMany({
+      where: { status: "ACTIVE" },
+      select: {
+        id: true,
+        country: true,
+        state: true,
+        stateCode: true,
+        city: true,
+        cityCode: true,
+        territory: true,
+        taluka: true,
+        townLocality: true,
+        pincode: true,
+      },
+      orderBy: [{ state: "asc" }, { city: "asc" }],
+    }),
+    prisma.employee.findMany({
+      select: { id: true, name: true, empCode: true, designation: true },
+      orderBy: { name: "asc" },
+    }),
+  ]);
+
+  return {
+    designations,
+    departments,
+    geoOptions: {
+      rows: addresses,
+      states: Array.from(new Set(addresses.map((r) => r.state).filter(Boolean))).sort(),
+      cities: Array.from(new Set(addresses.map((r) => r.city).filter(Boolean))).sort(),
+      towns: Array.from(
+        new Set(addresses.map((r) => r.townLocality || r.taluka).filter(Boolean) as string[])
+      ).sort(),
+      territories: Array.from(new Set(addresses.map((r) => r.territory).filter(Boolean) as string[])).sort(),
+    },
+    managers,
+  };
 }

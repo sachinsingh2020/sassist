@@ -43,13 +43,6 @@ export async function seedDefaultPicklists() {
     { category: "OUTLET_TYPE", label: "Paan Shop / Kiosk", value: "Paan Shop / Kiosk", sortOrder: 3 },
     { category: "OUTLET_TYPE", label: "Wholesale Stockist", value: "Wholesale Stockist", sortOrder: 4 },
     { category: "OUTLET_TYPE", label: "Chemist / Pharmacy", value: "Chemist / Pharmacy", sortOrder: 5 },
-
-    // Territory Zones
-    { category: "TERRITORY_ZONE", label: "North Zone", value: "North", sortOrder: 1 },
-    { category: "TERRITORY_ZONE", label: "South Zone", value: "South", sortOrder: 2 },
-    { category: "TERRITORY_ZONE", label: "West Zone", value: "West", sortOrder: 3, isDefault: true },
-    { category: "TERRITORY_ZONE", label: "East Zone", value: "East", sortOrder: 4 },
-    { category: "TERRITORY_ZONE", label: "Central Zone", value: "Central", sortOrder: 5 },
   ];
 
   for (const opt of defaults) {

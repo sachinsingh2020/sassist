@@ -24,11 +24,6 @@ import {
 import DynamicFormRenderer, {
   FieldDefinitionDTO,
 } from "@/components/custom-fields/DynamicFormRenderer";
-import {
-  getEmployeeFieldConfigs,
-  bulkSaveEmployeeFieldConfigs,
-} from "@/actions/fieldConfig";
-import type { EmployeeFieldConfigDTO, ValidationType } from "@/lib/employeeFieldRegistry";
 
 const MODULES = [
   { key: "PRODUCT", label: "Product Master", desc: "Catalog items, pricing, SKUs, inventory" },
@@ -85,9 +80,7 @@ export default function CustomFieldsAdminPage() {
 
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [allEmployeeFields, setAllEmployeeFields] = useState<EmployeeFieldConfigDTO[]>([]);
-  const [savingFieldSettings, setSavingFieldSettings] = useState(false);
-  const [fieldSaveMsg, setFieldSaveMsg] = useState<string | null>(null);
+  const [fieldSearch, setFieldSearch] = useState("");
 
   // Fetch fields for current module
   const fetchFields = async (mod: string) => {
@@ -98,10 +91,6 @@ export default function CustomFieldsAdminPage() {
       if (json.success) {
         setFields(json.data);
       }
-      if (mod === "EMPLOYEE") {
-        const allEmp = await getEmployeeFieldConfigs();
-        setAllEmployeeFields(allEmp);
-      }
     } catch (err) {
       console.error("Failed to load fields:", err);
     } finally {
@@ -109,27 +98,23 @@ export default function CustomFieldsAdminPage() {
     }
   };
 
-  const handleUpdateEmpField = (
-    fieldKey: string,
-    patch: Partial<EmployeeFieldConfigDTO>
-  ) => {
-    setAllEmployeeFields((prev) =>
-      prev.map((f) => (f.fieldKey === fieldKey ? { ...f, ...patch } : f))
+  const filteredFields = React.useMemo(() => {
+    const raw = fieldSearch.trim();
+    if (!raw) return fields;
+    const terms = raw
+      .split(",")
+      .map((t) => t.trim().toLowerCase())
+      .filter(Boolean);
+    if (terms.length === 0) return fields;
+    return fields.filter((f) =>
+      terms.some(
+        (t) =>
+          f.name.toLowerCase().includes(t) ||
+          f.label.toLowerCase().includes(t) ||
+          f.dataType.toLowerCase().includes(t)
+      )
     );
-  };
-
-  const handleSaveAllEmpFieldSettings = async () => {
-    setSavingFieldSettings(true);
-    setFieldSaveMsg(null);
-    try {
-      await bulkSaveEmployeeFieldConfigs(allEmployeeFields);
-      setFieldSaveMsg("Saved validation rules, column lengths, and Create Form settings to database.");
-    } catch (err: any) {
-      setFieldSaveMsg("Error: " + (err.message || "Failed to save field settings."));
-    } finally {
-      setSavingFieldSettings(false);
-    }
-  };
+  }, [fields, fieldSearch]);
 
   useEffect(() => {
     fetchFields(selectedModule);
@@ -439,13 +424,25 @@ export default function CustomFieldsAdminPage() {
             </span>
           </div>
 
-          <button
-            onClick={() => fetchFields(selectedModule)}
-            className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 transition"
-            title="Refresh"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-          </button>
+          <div className="flex items-center gap-2">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 absolute left-2.5 top-2 text-slate-400" />
+              <input
+                type="text"
+                value={fieldSearch}
+                onChange={(e) => setFieldSearch(e.target.value)}
+                placeholder="Search fields (comma for OR)..."
+                className="pl-8 pr-3 py-1 text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#181A1E] text-slate-900 dark:text-slate-100 focus:outline-none"
+              />
+            </div>
+            <button
+              onClick={() => fetchFields(selectedModule)}
+              className="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-lg hover:bg-slate-200 dark:hover:bg-slate-800 transition"
+              title="Refresh"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+            </button>
+          </div>
         </div>
 
         {loading ? (
@@ -494,7 +491,7 @@ export default function CustomFieldsAdminPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
-                {fields.map((f, index) => (
+                {filteredFields.map((f, index) => (
                   <tr
                     key={f.id}
                     className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition"
@@ -623,144 +620,6 @@ export default function CustomFieldsAdminPage() {
           </div>
         )}
       </div>
-
-      {/* ALL Employee Master Columns: Validation, Length & Create Form Settings */}
-      {selectedModule === "EMPLOYEE" && (
-        <div className="rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#22252B] shadow-sm overflow-hidden">
-          <div className="p-4 border-b border-slate-300 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-100 dark:bg-[#1E2024]">
-            <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-                All Employee Master Columns — Validation, Max Length & Add Employee Form Settings ({allEmployeeFields.length} Fields)
-              </h2>
-              <p className="text-xs text-slate-600 dark:text-slate-400">
-                Includes all core, default, audit, and custom fields. Controls validation type, max length, and which fields appear on the Create Employee form.
-              </p>
-            </div>
-            <button
-              type="button"
-              disabled={savingFieldSettings}
-              onClick={handleSaveAllEmpFieldSettings}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold rounded-xl bg-[#3B5E78] dark:bg-[#76A2C4] text-white dark:text-slate-950 disabled:opacity-50 transition"
-            >
-              <Save className="w-3.5 h-3.5" />
-              {savingFieldSettings ? "Saving..." : "Save All Field Settings"}
-            </button>
-          </div>
-
-          {fieldSaveMsg && (
-            <div className="px-4 py-2.5 text-xs font-semibold bg-[#3B5E78]/10 dark:bg-[#76A2C4]/15 text-slate-900 dark:text-slate-100 border-b border-slate-300 dark:border-slate-700">
-              {fieldSaveMsg}
-            </div>
-          )}
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#181A1E] text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                  <th className="px-3 py-2.5">Field / Column</th>
-                  <th className="px-3 py-2.5">Category</th>
-                  <th className="px-3 py-2.5">Validation Type</th>
-                  <th className="px-3 py-2.5">Max Length</th>
-                  <th className="px-3 py-2.5 text-center">Show in Create Form</th>
-                  <th className="px-3 py-2.5 text-center">Required on Create</th>
-                  <th className="px-3 py-2.5">Form Order</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
-                {[...allEmployeeFields]
-                  .sort((a, b) => a.formFieldOrder - b.formFieldOrder)
-                  .map((f) => (
-                    <tr key={f.fieldKey} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                      <td className="px-3 py-2">
-                        <div className="font-semibold text-slate-900 dark:text-slate-100">
-                          {f.label}
-                        </div>
-                        <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
-                          {f.fieldKey}
-                        </div>
-                      </td>
-                      <td className="px-3 py-2">
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200">
-                          {f.category}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2">
-                        <select
-                          value={f.validationType}
-                          onChange={(e) =>
-                            handleUpdateEmpField(f.fieldKey, {
-                              validationType: e.target.value as ValidationType,
-                            })
-                          }
-                          className="px-2 py-1 text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#181A1E] text-slate-900 dark:text-slate-100"
-                        >
-                          <option value="DEFAULT">Default</option>
-                          <option value="EMAIL">Email</option>
-                          <option value="GMAIL">Gmail (@gmail.com)</option>
-                          <option value="PHONE">Phone</option>
-                          <option value="NUMBER">Number</option>
-                        </select>
-                      </td>
-                      <td className="px-3 py-2">
-                        <input
-                          type="number"
-                          min={1}
-                          max={500}
-                          value={f.maxLength ?? ""}
-                          placeholder="Unlimited"
-                          onChange={(e) =>
-                            handleUpdateEmpField(f.fieldKey, {
-                              maxLength: e.target.value ? Number(e.target.value) : null,
-                            })
-                          }
-                          className="w-24 px-2 py-1 text-xs font-mono rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#181A1E] text-slate-900 dark:text-slate-100"
-                        />
-                      </td>
-                      <td className="px-3 py-2 text-center">
-                        <input
-                          type="checkbox"
-                          checked={f.showInCreateForm}
-                          onChange={(e) =>
-                            handleUpdateEmpField(f.fieldKey, {
-                              showInCreateForm: e.target.checked,
-                            })
-                          }
-                          className="h-4 w-4 accent-[#3B5E78] rounded"
-                        />
-                      </td>
-                      <td className="px-3 py-2 text-center">
-                        <input
-                          type="checkbox"
-                          checked={f.requiredOnCreate}
-                          onChange={(e) =>
-                            handleUpdateEmpField(f.fieldKey, {
-                              requiredOnCreate: e.target.checked,
-                            })
-                          }
-                          className="h-4 w-4 accent-[#3B5E78] rounded"
-                        />
-                      </td>
-                      <td className="px-3 py-2">
-                        <input
-                          type="number"
-                          min={1}
-                          max={999}
-                          value={f.formFieldOrder}
-                          onChange={(e) =>
-                            handleUpdateEmpField(f.fieldKey, {
-                              formFieldOrder: Number(e.target.value) || 1,
-                            })
-                          }
-                          className="w-16 px-2 py-1 text-xs font-mono text-center rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#181A1E] text-slate-900 dark:text-slate-100"
-                        />
-                      </td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
 
       {/* Field Configuration Builder Modal */}
       {modalOpen && (

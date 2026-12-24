@@ -386,7 +386,7 @@ export default function ClientMasterView({
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
+    <div className="p-4 sm:p-6 lg:p-8 w-full space-y-3">
       {/* Header Banner */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-6 border-b border-slate-200 dark:border-slate-800">
         <div>
@@ -492,6 +492,7 @@ export default function ClientMasterView({
           onRemoveFilterChip={handleRemoveFilterChip}
           totalMatchingCount={filteredClients.length}
           totalRecordsCount={clients.length}
+          inlineFilterPanel={true}
         />
       </div>
 
@@ -701,12 +702,23 @@ export default function ClientMasterView({
                   {editingClient ? `Edit Account: ${editingClient.businessName}` : "Register Client / Lead Account"}
                 </h3>
               </div>
-              <button
-                onClick={() => setFormModalOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => window.location.reload()}
+                  title="Refresh master options & data"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  Refresh
+                </button>
+                <button
+                  onClick={() => setFormModalOpen(false)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
             <form onSubmit={handleFormSubmit} className="flex-1 overflow-y-auto p-6 space-y-4">

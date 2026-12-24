@@ -49,6 +49,25 @@ export async function getFullCatalogForPanel(panelKey: string): Promise<ColumnCa
     });
   }
 
+  // Merge Cross-Panel Linked Columns persisted in DB
+  const crossLinks = await prisma.crossPanelColumnLink.findMany({
+    where: { targetPanelKey: panelKey },
+    orderBy: { createdAt: "asc" },
+  });
+
+  crossLinks.forEach((link) => {
+    const linkedKey = `linked_${link.sourcePanelKey}_${link.sourceColumnKey}`;
+    if (!baseColumns.some((c) => c.key === linkedKey)) {
+      baseColumns.push({
+        key: linkedKey,
+        label: link.displayLabel,
+        category: "CUSTOM",
+        defaultVisible: true,
+        description: `Linked from ${link.sourcePanelKey} (${link.sourceColumnKey})`,
+      });
+    }
+  });
+
   return baseColumns;
 }
 

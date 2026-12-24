@@ -109,10 +109,13 @@ export default function AddressClient({
     addressLine2: "",
     country: "India",
     state: "Maharashtra",
+    stateCode: "MH",
     city: "Mumbai",
+    cityCode: "MUM",
     district: "Mumbai Suburban",
-    zone: "West",
+    zone: "",
     territory: "Andheri West",
+    taluka: "",
     townLocality: "",
     pincode: "400053",
     route: "",
@@ -247,10 +250,13 @@ export default function AddressClient({
       addressLine2: "",
       country: "India",
       state: "Maharashtra",
+      stateCode: "MH",
       city: "Mumbai",
+      cityCode: "MUM",
       district: "Mumbai Suburban",
-      zone: "West",
+      zone: "",
       territory: "Andheri West",
+      taluka: "",
       townLocality: "",
       pincode: "400053",
       route: "",
@@ -274,10 +280,13 @@ export default function AddressClient({
       addressLine2: addr.addressLine2 || "",
       country: addr.country || "India",
       state: addr.state,
+      stateCode: addr.stateCode || "",
       city: addr.city,
+      cityCode: addr.cityCode || "",
       district: addr.district || "",
       zone: addr.zone || "",
       territory: addr.territory || "",
+      taluka: addr.taluka || "",
       townLocality: addr.townLocality || "",
       pincode: addr.pincode,
       route: addr.route || "",
@@ -510,21 +519,16 @@ export default function AddressClient({
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl mx-auto">
+    <div className="w-full space-y-3">
       {/* Header Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-6 border-b border-slate-200 dark:border-slate-800">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="p-2 rounded-xl bg-gradient-to-tr from-rose-500 to-indigo-600 text-white shadow-md shadow-rose-500/20">
-              <Compass className="w-5 h-5" />
-            </span>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-              Address & Geographical Master
-            </h1>
-          </div>
-          <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-            Hierarchical location master (Country → State → City → Territory → Town/Locality → Pincode) with GPS coordinates, duplicate detection, and Excel/CSV bulk import.
-          </p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-slate-300 dark:border-slate-700">
+        <div className="flex items-center gap-2.5">
+          <span className="p-2 rounded-xl bg-[#3B5E78] dark:bg-[#76A2C4] text-white dark:text-slate-950 shadow-sm">
+            <Compass className="w-5 h-5" />
+          </span>
+          <h1 className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+            Address Master
+          </h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -615,6 +619,7 @@ export default function AddressClient({
         onSortChange={setCurrentSort}
         totalMatchingCount={filteredAddresses.length}
         totalRecordsCount={addresses.length}
+        inlineFilterPanel={true}
       />
 
       {/* Main Address Table */}
@@ -816,15 +821,26 @@ export default function AddressClient({
               <div className="flex items-center gap-2">
                 <MapPin className="w-5 h-5 text-rose-500" />
                 <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                  {editingAddress ? "Edit Address Record" : "Add New Geographical Address"}
+                  {editingAddress ? "Edit Address Record" : "Add New Address"}
                 </h3>
               </div>
-              <button
-                onClick={() => setFormModalOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => window.location.reload()}
+                  title="Refresh master data"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] text-slate-700 dark:text-slate-200 hover:bg-slate-100"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  Refresh
+                </button>
+                <button
+                  onClick={() => setFormModalOpen(false)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
             <form onSubmit={handleFormSubmit} className="flex-1 overflow-y-auto p-6 space-y-4">
@@ -841,99 +857,97 @@ export default function AddressClient({
                 </div>
               )}
 
-              {/* Geographic Hierarchy Selectors (Dependent Cascading) */}
-              <div className="p-4 rounded-xl border border-indigo-100 dark:border-indigo-900/40 bg-indigo-50/30 dark:bg-indigo-950/20 space-y-3">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-950 dark:text-indigo-200 uppercase tracking-wider">
-                  <Compass className="w-3.5 h-3.5 text-indigo-500" />
-                  Hierarchical Geographic Selection
+              {/* Direct Unified Address Directory Fields (Country, State, State Code, City, City Code, Territory, Taluka) */}
+              <div className="p-4 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#181A1E] space-y-3">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wider">
+                  <Compass className="w-3.5 h-3.5 text-[#3B5E78] dark:text-[#76A2C4]" />
+                  Direct Address Directory Fields
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  {/* State */}
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Country <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={formState.country}
+                      onChange={(e) => setFormState({ ...formState, country: e.target.value })}
+                      className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] px-3 py-2"
+                    />
+                  </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                       State <span className="text-rose-500">*</span>
                     </label>
-                    <select
+                    <input
+                      type="text"
                       required
                       value={formState.state}
-                      onChange={(e) => {
-                        const newState = e.target.value;
-                        const cities = getCities(newState);
-                        const firstCity = cities[0]?.name || "";
-                        const terrs = getTerritories(newState, firstCity);
-                        const dist = getDistrict(newState, firstCity) || "";
-                        const samplePin = cities[0]?.samplePincodes[0] || "";
-                        setFormState((prev) => ({
-                          ...prev,
-                          state: newState,
-                          city: firstCity,
-                          territory: terrs[0] || "",
-                          district: dist,
-                          pincode: samplePin || prev.pincode,
-                        }));
-                        checkDuplicateAsync(formState.addressLine1, samplePin || formState.pincode, firstCity);
-                      }}
-                      className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-2"
-                    >
-                      {statesList.map((s) => (
-                        <option key={s.code} value={s.name}>
-                          {s.name} ({s.zone})
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(e) => setFormState({ ...formState, state: e.target.value })}
+                      className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] px-3 py-2"
+                    />
                   </div>
-
-                  {/* City */}
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      State Code
+                    </label>
+                    <input
+                      type="text"
+                      value={formState.stateCode}
+                      placeholder="e.g. MH, DL, UP"
+                      onChange={(e) => setFormState({ ...formState, stateCode: e.target.value })}
+                      className="w-full text-xs font-mono uppercase rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] px-3 py-2"
+                    />
+                  </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                       City <span className="text-rose-500">*</span>
                     </label>
-                    <select
+                    <input
+                      type="text"
                       required
                       value={formState.city}
-                      onChange={(e) => {
-                        const newCity = e.target.value;
-                        const terrs = getTerritories(formState.state, newCity);
-                        const dist = getDistrict(formState.state, newCity) || "";
-                        const cityObj = availableCities.find((c) => c.name === newCity);
-                        const samplePin = cityObj?.samplePincodes[0] || formState.pincode;
-                        setFormState((prev) => ({
-                          ...prev,
-                          city: newCity,
-                          district: dist,
-                          territory: terrs[0] || "",
-                          pincode: samplePin,
-                        }));
-                        checkDuplicateAsync(formState.addressLine1, samplePin, newCity);
-                      }}
-                      className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-2"
-                    >
-                      {availableCities.map((c) => (
-                        <option key={c.name} value={c.name}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(e) => setFormState({ ...formState, city: e.target.value })}
+                      className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] px-3 py-2"
+                    />
                   </div>
-
-                  {/* Territory */}
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      City Code
+                    </label>
+                    <input
+                      type="text"
+                      value={formState.cityCode}
+                      placeholder="e.g. MUM, DEL, AGR"
+                      onChange={(e) => setFormState({ ...formState, cityCode: e.target.value })}
+                      className="w-full text-xs font-mono uppercase rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] px-3 py-2"
+                    />
+                  </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                       Territory
                     </label>
-                    <select
+                    <input
+                      type="text"
                       value={formState.territory}
+                      placeholder="e.g. Andheri West"
                       onChange={(e) => setFormState({ ...formState, territory: e.target.value })}
-                      className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-2"
-                    >
-                      <option value="">-- Choose Territory --</option>
-                      {availableTerritories.map((t) => (
-                        <option key={t} value={t}>
-                          {t}
-                        </option>
-                      ))}
-                    </select>
+                      className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] px-3 py-2"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                      Taluka
+                    </label>
+                    <input
+                      type="text"
+                      value={formState.taluka}
+                      placeholder="e.g. Haveli"
+                      onChange={(e) => setFormState({ ...formState, taluka: e.target.value })}
+                      className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] px-3 py-2"
+                    />
                   </div>
                 </div>
               </div>

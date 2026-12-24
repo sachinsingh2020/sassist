@@ -9,10 +9,13 @@ export interface AddressInput {
   addressLine2?: string | null;
   country?: string;
   state: string;
+  stateCode?: string | null;
   city: string;
+  cityCode?: string | null;
   district?: string | null;
   zone?: string | null;
   territory?: string | null;
+  taluka?: string | null;
   townLocality?: string | null;
   pincode: string;
   route?: string | null;
@@ -154,10 +157,13 @@ export async function createAddress(data: AddressInput) {
       addressLine2: data.addressLine2?.trim() || null,
       country: data.country?.trim() || "India",
       state: data.state.trim(),
+      stateCode: data.stateCode?.trim().toUpperCase() || null,
       city: data.city.trim(),
+      cityCode: data.cityCode?.trim().toUpperCase() || null,
       district: data.district?.trim() || null,
       zone: data.zone?.trim() || null,
       territory: data.territory?.trim() || null,
+      taluka: data.taluka?.trim() || null,
       townLocality: data.townLocality?.trim() || null,
       pincode: data.pincode.trim(),
       route: data.route?.trim() || null,
@@ -221,10 +227,13 @@ export async function updateAddress(id: string, data: Partial<AddressInput>) {
       addressLine2: data.addressLine2 !== undefined ? data.addressLine2?.trim() || null : existing.addressLine2,
       country: data.country !== undefined ? data.country.trim() : existing.country,
       state: data.state !== undefined ? data.state.trim() : existing.state,
+      stateCode: data.stateCode !== undefined ? data.stateCode?.trim().toUpperCase() || null : existing.stateCode,
       city: data.city !== undefined ? data.city.trim() : existing.city,
+      cityCode: data.cityCode !== undefined ? data.cityCode?.trim().toUpperCase() || null : existing.cityCode,
       district: data.district !== undefined ? data.district?.trim() || null : existing.district,
       zone: data.zone !== undefined ? data.zone?.trim() || null : existing.zone,
       territory: data.territory !== undefined ? data.territory?.trim() || null : existing.territory,
+      taluka: data.taluka !== undefined ? data.taluka?.trim() || null : existing.taluka,
       townLocality: data.townLocality !== undefined ? data.townLocality?.trim() || null : existing.townLocality,
       pincode: data.pincode !== undefined ? data.pincode.trim() : existing.pincode,
       route: data.route !== undefined ? data.route?.trim() || null : existing.route,
@@ -348,5 +357,43 @@ export async function bulkInsertAddresses(records: AddressInput[]) {
     totalAttempted: records.length,
     totalInserted: inserted.length,
     errors,
+  };
+}
+
+/**
+ * Provides unified State, City, Town, Territory, and Taluka options
+ * directly from Address Master for synced dropdowns across all panels.
+ */
+export async function getAddressGeoOptions() {
+  const rows = await prisma.address.findMany({
+    where: { status: "ACTIVE" },
+    select: {
+      id: true,
+      country: true,
+      state: true,
+      stateCode: true,
+      city: true,
+      cityCode: true,
+      territory: true,
+      taluka: true,
+      townLocality: true,
+      pincode: true,
+    },
+    orderBy: [{ state: "asc" }, { city: "asc" }],
+  });
+
+  const states = Array.from(new Set(rows.map((r) => r.state).filter(Boolean))).sort();
+  const cities = Array.from(new Set(rows.map((r) => r.city).filter(Boolean))).sort();
+  const towns = Array.from(
+    new Set(rows.map((r) => r.townLocality || r.taluka).filter(Boolean) as string[])
+  ).sort();
+  const territories = Array.from(new Set(rows.map((r) => r.territory).filter(Boolean) as string[])).sort();
+
+  return {
+    rows,
+    states,
+    cities,
+    towns,
+    territories,
   };
 }

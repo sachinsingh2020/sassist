@@ -114,6 +114,10 @@ model Employee {
   effectiveEndDate    DateTime?
   territoryId         String?
   territoryName       String?
+  addressId           String?
+  state               String?
+  city                String?
+  town                String?
   managerId           String?
   manager             Employee?         @relation("EmployeeHierarchy", fields: [managerId], references: [id])
   directReports       Employee[]        @relation("EmployeeHierarchy")
@@ -174,10 +178,13 @@ model Address {
   addressLine2 String?
   country      String   @default("India")
   state        String
+  stateCode    String?
   city         String
+  cityCode     String?
   district     String?
-  zone         String?  // North, South, East, West, Central
+  zone         String?
   territory    String?
+  taluka       String?
   townLocality String?
   pincode      String
   route        String?
@@ -946,5 +953,18 @@ model EmployeeFieldSetting {
 
   @@unique([module, fieldKey])
   @@index([module])
+}
+
+model CrossPanelColumnLink {
+  id              String   @id @default(uuid())
+  targetPanelKey  String   // e.g. EMPLOYEE_MASTER, CLIENT_MASTER, PRODUCT_MASTER, ADDRESS_MASTER
+  sourcePanelKey  String   // e.g. ADDRESS_MASTER, CLIENT_MASTER, EMPLOYEE_MASTER
+  sourceColumnKey String   // e.g. stateCode, cityCode, taluka, territory, pincode, phone
+  displayLabel    String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([targetPanelKey, sourcePanelKey, sourceColumnKey])
+  @@index([targetPanelKey])
 }
 

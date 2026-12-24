@@ -118,7 +118,7 @@ export default function DateFilterPicker({
   };
 
   return (
-    <div className="space-y-1.5">
+    <div className="relative space-y-1">
       <label className="text-[11px] font-bold text-slate-800 dark:text-slate-100 uppercase tracking-wider flex items-center gap-1.5">
         <Calendar className="w-3 h-3 text-[#3B5E78] dark:text-[#76A2C4]" />
         {label}
@@ -127,7 +127,7 @@ export default function DateFilterPicker({
       <select
         value={preset}
         onChange={(e) => handlePresetChange(e.target.value as DatePreset)}
-        className="w-full px-2.5 py-2 text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#181A1E] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#3B5E78]"
+        className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#181A1E] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#3B5E78]"
       >
         <option value="ALL">All Dates</option>
         <option value="TODAY">Today</option>
@@ -137,8 +137,37 @@ export default function DateFilterPicker({
         <option value="CUSTOM">Custom (Single Date / Range)</option>
       </select>
 
-      {preset === "CUSTOM" && (
-        <div className="space-y-2 pt-1">
+      {preset === "CUSTOM" && (value?.from || value?.to) && (
+        <div className="flex items-center justify-between text-[10px] text-[#3B5E78] dark:text-[#76A2C4] font-semibold pt-0.5">
+          <span className="truncate">
+            {value?.from || "..."} → {value?.to || "..."}
+          </span>
+          <button
+            type="button"
+            onClick={() => setShowCalendar((p) => !p)}
+            className="underline shrink-0 ml-1"
+          >
+            {showCalendar ? "Close" : "Edit"}
+          </button>
+        </div>
+      )}
+
+      {/* Floating Popover for Custom Date Inputs & Calendar (never stretches other filters) */}
+      {preset === "CUSTOM" && showCalendar && (
+        <div className="absolute left-0 top-full mt-1.5 w-72 z-50 p-3 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] shadow-2xl space-y-2.5">
+          <div className="flex items-center justify-between pb-1.5 border-b border-slate-200 dark:border-slate-700">
+            <span className="text-[11px] font-bold text-slate-900 dark:text-slate-100">
+              Custom Date / Range
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowCalendar(false)}
+              className="text-[11px] font-semibold text-[#3B5E78] dark:text-[#76A2C4] hover:underline"
+            >
+              Done
+            </button>
+          </div>
+
           <div className="grid grid-cols-2 gap-1.5">
             <div>
               <span className="text-[10px] font-semibold text-slate-600 dark:text-slate-400 block mb-0.5">
@@ -150,7 +179,7 @@ export default function DateFilterPicker({
                 onChange={(e) =>
                   onChange({ from: e.target.value, to: value?.to || "", preset: "CUSTOM" })
                 }
-                className="w-full px-2 py-1 text-[11px] rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#181A1E] text-slate-900 dark:text-slate-100"
+                className="w-full px-2 py-1 text-[11px] rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-[#181A1E] text-slate-900 dark:text-slate-100"
               />
             </div>
             <div>
@@ -163,81 +192,71 @@ export default function DateFilterPicker({
                 onChange={(e) =>
                   onChange({ from: value?.from || "", to: e.target.value, preset: "CUSTOM" })
                 }
-                className="w-full px-2 py-1 text-[11px] rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#181A1E] text-slate-900 dark:text-slate-100"
+                className="w-full px-2 py-1 text-[11px] rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-[#181A1E] text-slate-900 dark:text-slate-100"
               />
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowCalendar((p) => !p)}
-            className="text-[11px] font-semibold text-[#3B5E78] dark:text-[#76A2C4] hover:underline"
-          >
-            {showCalendar ? "Hide Calendar Picker" : "Open Calendar Picker"}
-          </button>
-
-          {showCalendar && (
-            <div className="p-2.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] shadow-md space-y-2">
-              <div className="flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={() => setCalDate(new Date(calDate.getFullYear(), calDate.getMonth() - 1, 1))}
-                  className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200"
-                >
-                  <ChevronLeft className="w-3.5 h-3.5" />
-                </button>
-                <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
-                  {calDate.toLocaleString("en-US", { month: "short", year: "numeric" })}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setCalDate(new Date(calDate.getFullYear(), calDate.getMonth() + 1, 1))}
-                  className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200"
-                >
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              <div className="grid grid-cols-7 gap-0.5 text-center text-[10px] font-bold text-slate-500">
-                {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((d) => (
-                  <div key={d}>{d}</div>
-                ))}
-              </div>
-
-              <div className="grid grid-cols-7 gap-0.5 text-center text-[11px]">
-                {calendarDays.map((dateStr, i) => {
-                  if (!dateStr) return <div key={`empty-${i}`} />;
-                  const isStart = value?.from === dateStr;
-                  const isEnd = value?.to === dateStr;
-                  const inRange =
-                    value?.from && value?.to && dateStr >= value.from && dateStr <= value.to;
-
-                  return (
-                    <button
-                      key={dateStr}
-                      type="button"
-                      onClick={() => handleDayClick(dateStr)}
-                      onDoubleClick={() => handleDayDoubleClick(dateStr)}
-                      title="Click for range, Double-click for single day"
-                      className={`py-1 rounded text-[11px] font-medium transition ${
-                        isStart || isEnd
-                          ? "bg-[#3B5E78] dark:bg-[#76A2C4] text-white dark:text-slate-950 font-bold"
-                          : inRange
-                          ? "bg-[#3B5E78]/20 dark:bg-[#76A2C4]/25 text-slate-900 dark:text-white"
-                          : "hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200"
-                      }`}
-                    >
-                      {Number(dateStr.split("-")[2])}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="text-[10px] text-slate-500 dark:text-slate-400 text-center">
-                Tip: Double-click a date for single day, or click two dates for range.
-              </div>
+          <div className="space-y-1.5 pt-1 border-t border-slate-200 dark:border-slate-700">
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => setCalDate(new Date(calDate.getFullYear(), calDate.getMonth() - 1, 1))}
+                className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <span className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                {calDate.toLocaleString("en-US", { month: "short", year: "numeric" })}
+              </span>
+              <button
+                type="button"
+                onClick={() => setCalDate(new Date(calDate.getFullYear(), calDate.getMonth() + 1, 1))}
+                className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
             </div>
-          )}
+
+            <div className="grid grid-cols-7 gap-0.5 text-center text-[10px] font-bold text-slate-500">
+              {["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].map((d) => (
+                <div key={d}>{d}</div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-7 gap-0.5 text-center text-[11px]">
+              {calendarDays.map((dateStr, i) => {
+                if (!dateStr) return <div key={`empty-${i}`} />;
+                const isStart = value?.from === dateStr;
+                const isEnd = value?.to === dateStr;
+                const inRange =
+                  value?.from && value?.to && dateStr >= value.from && dateStr <= value.to;
+
+                return (
+                  <button
+                    key={dateStr}
+                    type="button"
+                    onClick={() => handleDayClick(dateStr)}
+                    onDoubleClick={() => handleDayDoubleClick(dateStr)}
+                    title="Click for range, Double-click for single day"
+                    className={`py-1 rounded text-[11px] font-medium transition ${
+                      isStart || isEnd
+                        ? "bg-[#3B5E78] dark:bg-[#76A2C4] text-white dark:text-slate-950 font-bold"
+                        : inRange
+                        ? "bg-[#3B5E78]/20 dark:bg-[#76A2C4]/25 text-slate-900 dark:text-white"
+                        : "hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200"
+                    }`}
+                  >
+                    {Number(dateStr.split("-")[2])}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="text-[10px] text-slate-500 dark:text-slate-400 text-center">
+              Double-click a date for single day, or click two dates for range.
+            </div>
+          </div>
         </div>
       )}
     </div>

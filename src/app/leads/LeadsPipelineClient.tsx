@@ -22,6 +22,7 @@ import {
   ChevronRight,
   XCircle,
   Search,
+  RefreshCw,
 } from "lucide-react";
 import ExportButton from "@/components/ExportButton";
 import RefreshButton from "@/components/RefreshButton";
@@ -235,7 +236,7 @@ export default function LeadsPipelineClient({ initialData }: LeadsPipelineClient
   }
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-12">
+    <div className="w-full space-y-3 pb-12">
       {/* Header bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -374,6 +375,7 @@ export default function LeadsPipelineClient({ initialData }: LeadsPipelineClient
           onRemoveFilterChip={handleRemoveFilterChip}
           totalMatchingCount={filteredLeads.length}
           totalRecordsCount={leads.length}
+          inlineFilterPanel={true}
         />
       </div>
 
@@ -551,10 +553,21 @@ export default function LeadsPipelineClient({ initialData }: LeadsPipelineClient
       {isModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border border-slate-100 max-h-[90vh] overflow-y-auto space-y-4">
-            <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              <Users className="h-5 w-5 text-cyan-600" />
-              Capture Prospective Channel Lead
-            </h2>
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <Users className="h-5 w-5 text-cyan-600" />
+                Capture Prospective Channel Lead
+              </h2>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                title="Refresh master options & data"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-600 bg-slate-50 border border-slate-200 hover:bg-slate-100"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Refresh
+              </button>
+            </div>
 
             <form onSubmit={handleCreateLead} className="space-y-3 text-xs">
               <div>

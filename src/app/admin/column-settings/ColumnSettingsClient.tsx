@@ -9,7 +9,13 @@ import {
   AlertCircle,
   ShieldCheck,
   GripVertical,
+  Search,
+  Link2,
+  Plus,
 } from "lucide-react";
+import {
+  createCrossPanelLink,
+} from "@/actions/crossPanelColumns";
 import {
   PANEL_COLUMN_CATALOG,
   ColumnCatalogItem,
@@ -40,7 +46,11 @@ export default function ColumnSettingsClient({
   const [scope, setScope] = useState<"GLOBAL" | "DESIGNATION" | "USER">("GLOBAL");
   const [targetKey, setTargetKey] = useState("GLOBAL");
   const [targetSearch, setTargetSearch] = useState("");
+  const [columnSearch, setColumnSearch] = useState("");
   const [draggedIdx, setDraggedIdx] = useState<number | null>(null);
+  const [linkSourcePanel, setLinkSourcePanel] = useState("ADDRESS_MASTER");
+  const [linkSourceCol, setLinkSourceCol] = useState("stateCode");
+  const [linkDisplayLabel, setLinkDisplayLabel] = useState("");
 
   const getCatalogForPanel = (pKey: string): ColumnCatalogItem[] => {
     return (
@@ -243,6 +253,65 @@ export default function ColumnSettingsClient({
 
   const visibleCount = columnConfigs.filter((c) => c.visible).length;
 
+  // Filtered columns by search bar (supports comma-separated OR terms)
+  const filteredColumnConfigs = useMemo(() => {
+    const raw = columnSearch.trim();
+    if (!raw) return columnConfigs;
+    const terms = raw
+      .split(",")
+      .map((t) => t.trim().toLowerCase())
+      .filter(Boolean);
+    if (terms.length === 0) return columnConfigs;
+    return columnConfigs.filter((col) => {
+      const cat = currentCatalog.find((c) => c.key === col.key);
+      return terms.some(
+        (t) =>
+          col.key.toLowerCase().includes(t) ||
+          col.displayName.toLowerCase().includes(t) ||
+          (cat?.label && cat.label.toLowerCase().includes(t))
+      );
+    });
+  }, [columnConfigs, columnSearch, currentCatalog]);
+
+  const handleLinkCrossPanelColumn = () => {
+    const srcPanel = PANEL_COLUMN_CATALOG.find((p) => p.panelKey === linkSourcePanel);
+    const srcCol = srcPanel?.columns.find((c) => c.key === linkSourceCol);
+    const label = linkDisplayLabel.trim() || srcCol?.label || linkSourceCol;
+
+    startTransition(async () => {
+      try {
+        const res = await createCrossPanelLink({
+          targetPanelKey: selectedPanelKey,
+          sourcePanelKey: linkSourcePanel,
+          sourceColumnKey: linkSourceCol,
+          displayLabel: label,
+        });
+        if (res.success) {
+          const linkedKey = `linked_${linkSourcePanel}_${linkSourceCol}`;
+          setColumnConfigs((prev) => {
+            if (prev.some((c) => c.key === linkedKey)) return prev;
+            return [
+              ...prev,
+              {
+                key: linkedKey,
+                visible: true,
+                displayName: label,
+                order: prev.length + 1,
+              },
+            ];
+          });
+          setLinkDisplayLabel("");
+          setStatusMsg({
+            type: "success",
+            text: `Linked column '${label}' from ${srcPanel?.label || linkSourcePanel} into ${currentPanel.label}. Click Save to apply to users.`,
+          });
+        }
+      } catch (err: any) {
+        setStatusMsg({ type: "error", text: err.message || "Failed to link column." });
+      }
+    });
+  };
+
   return (
     <div className="w-full space-y-4">
       {/* Header */}
@@ -353,11 +422,76 @@ export default function ColumnSettingsClient({
             </div>
           )}
 
-          {/* Column List with Drag-and-Drop, Order #, and Custom Display Name */}
-          <div className="space-y-2 pt-2 border-t border-[#E9E7E1] dark:border-[#32363E]">
+          {/* Column List with Search, Drag-and-Drop, Order #, and Custom Display Name */}
+          <div className="space-y-2.5 pt-2 border-t border-[#E9E7E1] dark:border-[#32363E]">
+            {/* Search Columns */}
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 absolute left-3 top-2.5 text-slate-500" />
+              <input
+                type="text"
+                value={columnSearch}
+                onChange={(e) => setColumnSearch(e.target.value)}
+                placeholder="Search columns by name or key (comma-separated for OR, e.g. state, phone)..."
+                className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#181A1E] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-1 focus:ring-[#3B5E78]"
+              />
+            </div>
+
+            {/* Cross-Panel Column Reuse */}
+            <div className="p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100/70 dark:bg-[#181A1E] space-y-2">
+              <div className="text-[11px] font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                <Link2 className="w-3.5 h-3.5 text-[#3B5E78] dark:text-[#76A2C4]" />
+                Use Column & Live Data from Another Panel
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                <select
+                  value={linkSourcePanel}
+                  onChange={(e) => {
+                    const nextP = e.target.value;
+                    setLinkSourcePanel(nextP);
+                    const firstCol = PANEL_COLUMN_CATALOG.find((p) => p.panelKey === nextP)?.columns[0]?.key || "";
+                    setLinkSourceCol(firstCol);
+                  }}
+                  className="px-2 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] text-slate-900 dark:text-slate-100"
+                >
+                  {PANEL_COLUMN_CATALOG.filter((p) => p.panelKey !== selectedPanelKey).map((p) => (
+                    <option key={p.panelKey} value={p.panelKey}>
+                      From: {p.label}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={linkSourceCol}
+                  onChange={(e) => setLinkSourceCol(e.target.value)}
+                  className="px-2 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] text-slate-900 dark:text-slate-100"
+                >
+                  {(PANEL_COLUMN_CATALOG.find((p) => p.panelKey === linkSourcePanel)?.columns || []).map((c) => (
+                    <option key={c.key} value={c.key}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="text"
+                  value={linkDisplayLabel}
+                  onChange={(e) => setLinkDisplayLabel(e.target.value)}
+                  placeholder="Display name (optional)"
+                  className="px-2 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] text-slate-900 dark:text-slate-100"
+                />
+                <button
+                  type="button"
+                  disabled={isPending}
+                  onClick={handleLinkCrossPanelColumn}
+                  className="inline-flex items-center justify-center gap-1 px-3 py-1.5 text-xs font-bold rounded-lg bg-[#3B5E78] dark:bg-[#76A2C4] text-white dark:text-slate-950"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  Link Column
+                </button>
+              </div>
+            </div>
+
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-bold uppercase tracking-wider text-[#6B7280] dark:text-[#868E9A]">
-                Columns ({visibleCount} of {columnConfigs.length} enabled) — Drag rows or edit Pos #
+                Columns ({visibleCount} of {columnConfigs.length} enabled) — Changes apply only on Save
               </span>
               <div className="flex items-center gap-2 text-[11px]">
                 <button
@@ -383,7 +517,8 @@ export default function ColumnSettingsClient({
             </div>
 
             <div className="max-h-[460px] overflow-y-auto space-y-1.5 pr-1">
-              {columnConfigs.map((col, idx) => {
+              {filteredColumnConfigs.map((col) => {
+                const idx = columnConfigs.findIndex((c) => c.key === col.key);
                 const cat = currentCatalog.find((c) => c.key === col.key);
                 return (
                   <div

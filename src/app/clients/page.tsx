@@ -1,4 +1,5 @@
 import { getClients, getClientStats } from "@/actions/client";
+import { enrichRecordsWithCrossPanelData } from "@/actions/crossPanelColumns";
 import { getAddresses } from "@/actions/address";
 import { getEmployees } from "@/actions/employee";
 import { getActiveFieldDefinitions } from "@/actions/masters";
@@ -15,9 +16,11 @@ export default async function ClientsPage() {
     getActiveFieldDefinitions("CLIENT"),
   ]);
 
+  const { records: enrichedClients } = await enrichRecordsWithCrossPanelData("CLIENT_MASTER", clients);
+
   return (
     <ClientMasterView
-      initialClients={clients}
+      initialClients={enrichedClients}
       stats={stats}
       addresses={addresses}
       employees={employees}

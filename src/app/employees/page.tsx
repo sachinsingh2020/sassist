@@ -5,6 +5,8 @@ import { getPicklistOptions } from "@/actions/picklists";
 import { getEffectiveColumnsForCurrentUser } from "@/actions/columnSettings";
 import { getEffectiveMasterRightsForCurrentUser } from "@/actions/masterRights";
 import { getEmployeeFieldConfigs } from "@/actions/fieldConfig";
+import { getAddressGeoOptions } from "@/actions/address";
+import { enrichRecordsWithCrossPanelData } from "@/actions/crossPanelColumns";
 import EmployeeClient from "./EmployeeClient";
 
 export const dynamic = "force-dynamic";
@@ -15,12 +17,12 @@ export const metadata: Metadata = {
 
 export default async function EmployeesPage() {
   const [
-    employees,
+    rawEmployees,
     stats,
     fieldDefinitions,
     designationOptions,
     departmentOptions,
-    territoryOptions,
+    geoOptions,
     panelColumnConfig,
     masterRights,
     employeeFieldConfigs,
@@ -30,20 +32,25 @@ export default async function EmployeesPage() {
     getActiveFieldDefinitions("EMPLOYEE"),
     getPicklistOptions("DESIGNATION"),
     getPicklistOptions("DEPARTMENT"),
-    getPicklistOptions("TERRITORY_ZONE"),
+    getAddressGeoOptions(),
     getEffectiveColumnsForCurrentUser("EMPLOYEE_MASTER"),
     getEffectiveMasterRightsForCurrentUser(),
     getEmployeeFieldConfigs(),
   ]);
 
+  const { records: enrichedEmployees } = await enrichRecordsWithCrossPanelData(
+    "EMPLOYEE_MASTER",
+    JSON.parse(JSON.stringify(rawEmployees))
+  );
+
   return (
     <EmployeeClient
-      initialEmployees={JSON.parse(JSON.stringify(employees))}
+      initialEmployees={enrichedEmployees}
       stats={stats}
       fieldDefinitions={JSON.parse(JSON.stringify(fieldDefinitions))}
       designationOptions={JSON.parse(JSON.stringify(designationOptions))}
       departmentOptions={JSON.parse(JSON.stringify(departmentOptions))}
-      territoryOptions={JSON.parse(JSON.stringify(territoryOptions))}
+      geoOptions={geoOptions}
       initialColumnConfigs={panelColumnConfig.columnConfigs}
       catalogColumns={panelColumnConfig.catalogColumns}
       masterRights={masterRights}

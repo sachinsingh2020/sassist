@@ -50,6 +50,7 @@ import {
   revokeDelegatedAccess,
   getEmployeeById,
   toggleEmployeeStatus,
+  getFreshEmployeeModalOptions,
 } from "@/actions/employee";
 import {
   saveUserColumnPreference,
@@ -101,7 +102,13 @@ interface EmployeeClientProps {
   fieldDefinitions?: FieldDefinitionDTO[];
   designationOptions?: Array<{ id: string; label: string; value: string }>;
   departmentOptions?: Array<{ id: string; label: string; value: string }>;
-  territoryOptions?: Array<{ id: string; label: string; value: string }>;
+  geoOptions?: {
+    rows: any[];
+    states: string[];
+    cities: string[];
+    towns: string[];
+    territories: string[];
+  };
   initialColumnConfigs?: ColumnConfigItem[];
   catalogColumns?: ColumnCatalogItem[];
   masterRights?: MasterRightsDTO;
@@ -114,7 +121,7 @@ export default function EmployeeClient({
   fieldDefinitions = [],
   designationOptions = [],
   departmentOptions = [],
-  territoryOptions = [],
+  geoOptions: initialGeoOptions = { rows: [], states: [], cities: [], towns: [], territories: [] },
   initialColumnConfigs,
   catalogColumns = [],
   masterRights = {
@@ -131,7 +138,8 @@ export default function EmployeeClient({
 
   const [designationList, setDesignationList] = useState<MasterOptionItem[]>(designationOptions);
   const [departmentList, setDepartmentList] = useState<MasterOptionItem[]>(departmentOptions);
-  const [territoryList, setTerritoryList] = useState<MasterOptionItem[]>(territoryOptions);
+  const [geoOptions, setGeoOptions] = useState(initialGeoOptions);
+  const [modalRefreshing, setModalRefreshing] = useState(false);
   const [importModalOpen, setImportModalOpen] = useState(false);
 
   const [columnConfigs, setColumnConfigs] = useState<ColumnConfigItem[]>(
@@ -139,6 +147,8 @@ export default function EmployeeClient({
       ? initialColumnConfigs
       : getDefaultColumnConfigs("EMPLOYEE_MASTER")
   );
+  const [draftColumnConfigs, setDraftColumnConfigs] = useState<ColumnConfigItem[]>(columnConfigs);
+  const [columnSearch, setColumnSearch] = useState("");
   const [dragColIdx, setDragColIdx] = useState<number | null>(null);
 
   const orderedVisibleColumns = useMemo(
@@ -155,57 +165,66 @@ export default function EmployeeClient({
   const [savingColumns, setSavingColumns] = useState(false);
   const [collapsedNodeIds, setCollapsedNodeIds] = useState<Set<string>>(new Set());
 
-  const persistColumnConfigs = async (next: ColumnConfigItem[]) => {
-    setColumnConfigs(next);
-    setSavingColumns(true);
-    try {
-      await saveUserColumnPreference("EMPLOYEE_MASTER", next);
-    } catch (err) {
-      console.error("Failed to save column preference:", err);
-    } finally {
-      setSavingColumns(false);
+  const handleOpenColumnsPopover = () => {
+    if (!columnsPopoverOpen) {
+      setDraftColumnConfigs([...columnConfigs]);
+      setColumnSearch("");
     }
+    setColumnsPopoverOpen((prev) => !prev);
   };
 
+  // Draft-only mutations (applied & saved ONLY on clicking Save/Update)
   const handleToggleColumn = (colKey: string) => {
-    const next = columnConfigs.map((c) =>
-      c.key === colKey ? { ...c, visible: !c.visible } : c
+    setDraftColumnConfigs((prev) =>
+      prev.map((c) => (c.key === colKey ? { ...c, visible: !c.visible } : c))
     );
-    persistColumnConfigs(next);
   };
 
   const handleColumnDisplayNameChange = (colKey: string, displayName: string) => {
-    const next = columnConfigs.map((c) =>
-      c.key === colKey ? { ...c, displayName } : c
+    setDraftColumnConfigs((prev) =>
+      prev.map((c) => (c.key === colKey ? { ...c, displayName } : c))
     );
-    persistColumnConfigs(next);
   };
 
   const handleColumnOrderChange = (colKey: string, newOrderRaw: string) => {
-    const newOrder = Math.max(1, Math.min(columnConfigs.length, Number(newOrderRaw) || 1));
-    const idx = columnConfigs.findIndex((c) => c.key === colKey);
-    if (idx === -1) return;
-    const copy = [...columnConfigs];
-    const [moved] = copy.splice(idx, 1);
-    copy.splice(newOrder - 1, 0, moved);
-    const reindexed = copy.map((item, i) => ({ ...item, order: i + 1 }));
-    persistColumnConfigs(reindexed);
+    const newOrder = Math.max(1, Math.min(draftColumnConfigs.length, Number(newOrderRaw) || 1));
+    setDraftColumnConfigs((prev) => {
+      const idx = prev.findIndex((c) => c.key === colKey);
+      if (idx === -1) return prev;
+      const copy = [...prev];
+      const [moved] = copy.splice(idx, 1);
+      copy.splice(newOrder - 1, 0, moved);
+      return copy.map((item, i) => ({ ...item, order: i + 1 }));
+    });
   };
 
   const handleColDragOver = (e: React.DragEvent, idx: number) => {
     e.preventDefault();
     if (dragColIdx === null || dragColIdx === idx) return;
-    const copy = [...columnConfigs];
-    const [moved] = copy.splice(dragColIdx, 1);
-    copy.splice(idx, 0, moved);
-    const reindexed = copy.map((item, i) => ({ ...item, order: i + 1 }));
-    setColumnConfigs(reindexed);
+    setDraftColumnConfigs((prev) => {
+      const copy = [...prev];
+      const [moved] = copy.splice(dragColIdx, 1);
+      copy.splice(idx, 0, moved);
+      return copy.map((item, i) => ({ ...item, order: i + 1 }));
+    });
     setDragColIdx(idx);
   };
 
   const handleColDragEnd = () => {
     setDragColIdx(null);
-    persistColumnConfigs(columnConfigs);
+  };
+
+  const handleSaveColumns = async () => {
+    setSavingColumns(true);
+    try {
+      await saveUserColumnPreference("EMPLOYEE_MASTER", draftColumnConfigs);
+      setColumnConfigs(draftColumnConfigs);
+      setColumnsPopoverOpen(false);
+    } catch (err) {
+      console.error("Failed to save column preference:", err);
+    } finally {
+      setSavingColumns(false);
+    }
   };
 
   const handleResetColumns = async () => {
@@ -214,11 +233,26 @@ export default function EmployeeClient({
       const res = await resetUserColumnPreference("EMPLOYEE_MASTER");
       if (res.success && "columnConfigs" in res && res.columnConfigs) {
         setColumnConfigs(res.columnConfigs);
+        setDraftColumnConfigs(res.columnConfigs);
       }
     } catch (err) {
       console.error("Failed to reset column preference:", err);
     } finally {
       setSavingColumns(false);
+    }
+  };
+
+  const handleModalRefresh = async () => {
+    setModalRefreshing(true);
+    try {
+      const fresh = await getFreshEmployeeModalOptions();
+      setDesignationList(fresh.designations);
+      setDepartmentList(fresh.departments);
+      setGeoOptions(fresh.geoOptions);
+    } catch (err) {
+      console.error("Failed to refresh modal options:", err);
+    } finally {
+      setModalRefreshing(false);
     }
   };
 
@@ -370,6 +404,10 @@ export default function EmployeeClient({
     vehicleNumber: "",
     status: "ACTIVE",
     territoryName: "",
+    state: "",
+    city: "",
+    town: "",
+    addressId: "",
     managerId: "",
   });
   const [customFields, setCustomFields] = useState<Record<string, any>>({});
@@ -391,7 +429,11 @@ export default function EmployeeClient({
       emergencyPhone: "",
       vehicleNumber: "",
       status: "ACTIVE",
-      territoryName: territoryList[0]?.value || "",
+      territoryName: geoOptions.territories[0] || "",
+      state: geoOptions.states[0] || "",
+      city: geoOptions.cities[0] || "",
+      town: geoOptions.towns[0] || "",
+      addressId: "",
       managerId: employees[0]?.id || "",
     });
     setCustomFields({});
@@ -415,6 +457,10 @@ export default function EmployeeClient({
       vehicleNumber: emp.vehicleNumber || emp.customFields?.territory_vehicle_no || "",
       status: emp.status,
       territoryName: emp.territoryName || "",
+      state: emp.state || "",
+      city: emp.city || "",
+      town: emp.town || "",
+      addressId: emp.addressId || "",
       managerId: emp.managerId || "",
     });
     setCustomFields(emp.customFields || {});
@@ -681,14 +727,15 @@ export default function EmployeeClient({
   };
 
   // Dynamic KPIs & Attendance Strip recalculated immediately from filteredEmployees
+  // Total Headcount ALWAYS equals Active + Deactivated
   const { filteredKpis, filteredAttendance } = useMemo(() => {
-    const total = filteredEmployees.length;
     const activeList = filteredEmployees.filter((e) => e.status === "ACTIVE");
     const active = activeList.length;
     const vacant = filteredEmployees.filter((e) => e.status === "VACANT").length;
     const deactivated = filteredEmployees.filter(
       (e) => e.status === "INACTIVE" || e.status === "DEACTIVATED"
     ).length;
+    const total = active + deactivated;
     const onLeaveStatusCount = filteredEmployees.filter((e) => e.status === "ON_LEAVE").length;
 
     const presentSet = new Set(stats.presentUserIds || []);
@@ -924,9 +971,9 @@ export default function EmployeeClient({
             <div className="relative">
               <button
                 type="button"
-                onClick={() => setColumnsPopoverOpen((prev) => !prev)}
+                onClick={handleOpenColumnsPopover}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition"
-                title="Show / Hide Columns (Saved to your account)"
+                title="Show / Hide Columns (Saved on Update)"
               >
                 <Columns3 className="w-3.5 h-3.5 text-indigo-500" />
                 <span>Columns</span>
@@ -944,7 +991,7 @@ export default function EmployeeClient({
                         Customize Columns (Order & Display Name)
                       </div>
                       <div className="text-[10px] text-slate-600 dark:text-slate-400">
-                        {savingColumns ? "Saving to database..." : "Saved to your account • Syncs Table & Export"}
+                        Changes apply only when you click Save / Update
                       </div>
                     </div>
                     <button
@@ -956,43 +1003,64 @@ export default function EmployeeClient({
                     </button>
                   </div>
 
-                  <div className="max-h-80 overflow-y-auto space-y-1.5 pr-1">
-                    {columnConfigs.map((col, idx) => (
-                      <div
-                        key={col.key}
-                        draggable
-                        onDragStart={() => setDragColIdx(idx)}
-                        onDragOver={(e) => handleColDragOver(e, idx)}
-                        onDragEnd={handleColDragEnd}
-                        className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#181A1E]"
-                      >
-                        <span className="cursor-grab text-slate-400 hover:text-slate-700" title="Drag to reorder">
-                          <GripVertical className="w-3.5 h-3.5" />
-                        </span>
-                        <input
-                          type="checkbox"
-                          checked={col.visible}
-                          onChange={() => handleToggleColumn(col.key)}
-                          className="rounded accent-[#3B5E78] h-3.5 w-3.5 shrink-0"
-                        />
-                        <input
-                          type="number"
-                          min={1}
-                          max={columnConfigs.length}
-                          value={col.order}
-                          onChange={(e) => handleColumnOrderChange(col.key, e.target.value)}
-                          title="Column Position"
-                          className="w-11 px-1 py-0.5 text-center font-mono text-[11px] rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] text-slate-900 dark:text-slate-100"
-                        />
-                        <input
-                          type="text"
-                          value={col.displayName}
-                          onChange={(e) => handleColumnDisplayNameChange(col.key, e.target.value)}
-                          title="Custom Display Name"
-                          className="flex-1 min-w-0 px-2 py-0.5 text-xs rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] text-slate-900 dark:text-slate-100"
-                        />
-                      </div>
-                    ))}
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 absolute left-2.5 top-2 text-slate-400" />
+                    <input
+                      type="text"
+                      value={columnSearch}
+                      onChange={(e) => setColumnSearch(e.target.value)}
+                      placeholder="Search columns (comma for OR)..."
+                      className="w-full pl-8 pr-2 py-1 text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-[#181A1E] text-slate-900 dark:text-slate-100"
+                    />
+                  </div>
+
+                  <div className="max-h-72 overflow-y-auto space-y-1.5 pr-1">
+                    {draftColumnConfigs
+                      .filter((col) => {
+                        const raw = columnSearch.trim();
+                        if (!raw) return true;
+                        const terms = raw.split(",").map((t) => t.trim().toLowerCase()).filter(Boolean);
+                        return terms.length === 0 || terms.some((t) => col.displayName.toLowerCase().includes(t) || col.key.toLowerCase().includes(t));
+                      })
+                      .map((col) => {
+                        const idx = draftColumnConfigs.findIndex((c) => c.key === col.key);
+                        return (
+                          <div
+                            key={col.key}
+                            draggable
+                            onDragStart={() => setDragColIdx(idx)}
+                            onDragOver={(e) => handleColDragOver(e, idx)}
+                            onDragEnd={handleColDragEnd}
+                            className="flex items-center gap-1.5 px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#181A1E]"
+                          >
+                            <span className="cursor-grab text-slate-400 hover:text-slate-700" title="Drag to reorder">
+                              <GripVertical className="w-3.5 h-3.5" />
+                            </span>
+                            <input
+                              type="checkbox"
+                              checked={col.visible}
+                              onChange={() => handleToggleColumn(col.key)}
+                              className="rounded accent-[#3B5E78] h-3.5 w-3.5 shrink-0"
+                            />
+                            <input
+                              type="number"
+                              min={1}
+                              max={draftColumnConfigs.length}
+                              value={col.order}
+                              onChange={(e) => handleColumnOrderChange(col.key, e.target.value)}
+                              title="Column Position"
+                              className="w-11 px-1 py-0.5 text-center font-mono text-[11px] rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] text-slate-900 dark:text-slate-100"
+                            />
+                            <input
+                              type="text"
+                              value={col.displayName}
+                              onChange={(e) => handleColumnDisplayNameChange(col.key, e.target.value)}
+                              title="Custom Display Name"
+                              className="flex-1 min-w-0 px-2 py-0.5 text-xs rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] text-slate-900 dark:text-slate-100"
+                            />
+                          </div>
+                        );
+                      })}
                   </div>
 
                   <div className="pt-2 border-t border-slate-200 dark:border-slate-700 flex items-center justify-between">
@@ -1006,10 +1074,12 @@ export default function EmployeeClient({
                     </button>
                     <button
                       type="button"
-                      onClick={() => setColumnsPopoverOpen(false)}
-                      className="px-3 py-1 text-[11px] font-bold bg-[#3B5E78] dark:bg-[#76A2C4] text-white dark:text-slate-950 rounded-lg"
+                      disabled={savingColumns}
+                      onClick={handleSaveColumns}
+                      className="inline-flex items-center gap-1 px-3 py-1 text-[11px] font-bold bg-[#3B5E78] dark:bg-[#76A2C4] text-white dark:text-slate-950 rounded-lg disabled:opacity-50"
                     >
-                      Done
+                      <Save className="w-3 h-3" />
+                      {savingColumns ? "Saving..." : "Save / Update"}
                     </button>
                   </div>
                 </div>
@@ -1337,12 +1407,24 @@ export default function EmployeeClient({
                   {editingEmployee ? `Edit Employee: ${editingEmployee.name}` : "Register New Employee"}
                 </h3>
               </div>
-              <button
-                onClick={() => setFormModalOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleModalRefresh}
+                  disabled={modalRefreshing}
+                  title="Refresh dropdown options from database"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] text-slate-700 dark:text-slate-200 hover:bg-slate-100"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${modalRefreshing ? "animate-spin" : ""}`} />
+                  Refresh
+                </button>
+                <button
+                  onClick={() => setFormModalOpen(false)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
             <form onSubmit={handleFormSubmit} className="flex-1 overflow-y-auto p-6 space-y-4">
@@ -1514,19 +1596,85 @@ export default function EmployeeClient({
                   }
                   if (cfg.fieldKey === "territoryName") {
                     return (
-                      <MasterSelectWithAdd
-                        key={cfg.fieldKey}
-                        label={cfg.label}
-                        category="TERRITORY_ZONE"
-                        required={isReq}
-                        value={formState.territoryName}
-                        options={territoryList}
-                        canAdd={masterRights.canAddTerritory}
-                        onChange={(val) => setFormState({ ...formState, territoryName: val })}
-                        onOptionAdded={(newOpt) =>
-                          setTerritoryList((prev) => [...prev, newOpt])
-                        }
-                      />
+                      <div key={cfg.fieldKey} className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-2 p-2.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-[#181A1E]">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-800 dark:text-slate-200 mb-1">
+                            State (from Address Master)
+                          </label>
+                          <select
+                            value={formState.state}
+                            onChange={(e) =>
+                              setFormState({ ...formState, state: e.target.value, city: "", town: "" })
+                            }
+                            className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] p-2"
+                          >
+                            <option value="">-- Select State --</option>
+                            {geoOptions.states.map((st) => (
+                              <option key={st} value={st}>
+                                {st}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-800 dark:text-slate-200 mb-1">
+                            City (from Address Master)
+                          </label>
+                          <select
+                            value={formState.city}
+                            onChange={(e) =>
+                              setFormState({
+                                ...formState,
+                                city: e.target.value,
+                                territoryName: formState.territoryName || e.target.value,
+                              })
+                            }
+                            className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] p-2"
+                          >
+                            <option value="">-- Select City --</option>
+                            {Array.from(
+                              new Set(
+                                geoOptions.rows
+                                  .filter((r) => !formState.state || r.state === formState.state)
+                                  .map((r) => r.city)
+                                  .filter(Boolean)
+                              )
+                            ).map((ct: any) => (
+                              <option key={ct} value={ct}>
+                                {ct}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[11px] font-semibold text-slate-800 dark:text-slate-200 mb-1">
+                            Town / Taluka
+                          </label>
+                          <select
+                            value={formState.town}
+                            onChange={(e) => setFormState({ ...formState, town: e.target.value })}
+                            className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] p-2"
+                          >
+                            <option value="">-- Select Town --</option>
+                            {Array.from(
+                              new Set(
+                                geoOptions.rows
+                                  .filter(
+                                    (r) =>
+                                      (!formState.state || r.state === formState.state) &&
+                                      (!formState.city || r.city === formState.city)
+                                  )
+                                  .map((r) => r.townLocality || r.taluka)
+                                  .filter(Boolean)
+                              )
+                            ).map((tw: any) => (
+                              <option key={tw} value={tw}>
+                                {tw}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
                     );
                   }
                   if (cfg.fieldKey === "emergencyPhone") {

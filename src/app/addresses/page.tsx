@@ -1,4 +1,5 @@
 import { getAddresses, getAddressStats } from "@/actions/address";
+import { enrichRecordsWithCrossPanelData } from "@/actions/crossPanelColumns";
 import { getActiveFieldDefinitions } from "@/actions/masters";
 import AddressClient from "./AddressClient";
 
@@ -11,9 +12,11 @@ export default async function AddressesPage() {
     getActiveFieldDefinitions("ADDRESS"),
   ]);
 
+  const { records: enrichedAddresses } = await enrichRecordsWithCrossPanelData("ADDRESS_MASTER", addresses);
+
   return (
     <AddressClient
-      initialAddresses={addresses}
+      initialAddresses={enrichedAddresses}
       stats={stats}
       fieldDefinitions={JSON.parse(JSON.stringify(fieldDefinitions))}
     />
