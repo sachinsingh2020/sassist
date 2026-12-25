@@ -75,6 +75,8 @@ import MasterDataControls, {
   PageSizeOption,
 } from "@/components/MasterDataControls";
 import { createQuickAddressFromDropdown } from "@/actions/address";
+import ActionAssignmentsModal from "@/components/ActionAssignmentsModal";
+import { resolveMasterDisplayId, MASTER_ID_PREFIX } from "@/lib/masterId";
 import DynamicFormRenderer, {
   FieldDefinitionDTO,
 } from "@/components/custom-fields/DynamicFormRenderer";
@@ -403,6 +405,11 @@ export default function EmployeeClient({
 
   // Modal States
   const [formModalOpen, setFormModalOpen] = useState(false);
+  const [actionPopupTarget, setActionPopupTarget] = useState<{
+    id: string;
+    label: string;
+    masterId: string;
+  } | null>(null);
   const [editingEmployee, setEditingEmployee] = useState<any | null>(null);
   const [detailModalOpen, setDetailModalOpen] = useState(false);
   const [selectedDetail, setSelectedDetail] = useState<any | null>(null);
@@ -832,11 +839,11 @@ export default function EmployeeClient({
   }, [filteredEmployees, orderedVisibleColumns]);
 
   return (
-    <div className="w-full space-y-3">
-      {/* Sticky Header Area: Title Row + Search Bar + Action/Status Row */}
-      <div className="sticky top-0 z-20 bg-[#F4F3EF] dark:bg-[#181A1E] pt-1 pb-2 space-y-2.5 border-b border-slate-300/80 dark:border-slate-700/80">
+    <div className="w-full space-y-2">
+      {/* Opaque Sticky Header Area (Excel Freeze Panes): Title Row + Compact Toolbar + Top Pagination */}
+      <div className="sticky top-0 z-30 bg-[#F4F3EF] dark:bg-[#181A1E] pt-0.5 pb-1.5 space-y-1.5 border-b border-slate-300 dark:border-slate-700 shadow-xs">
         {/* Header Banner */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-2 border-b border-slate-300 dark:border-slate-700">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 pb-1.5 border-b border-slate-300 dark:border-slate-700">
           <div className="flex items-center gap-2.5">
             <span className="p-2 rounded-xl bg-[#3B5E78] dark:bg-[#76A2C4] text-white dark:text-slate-950 shadow-sm">
               <Users className="w-5 h-5" />
@@ -911,49 +918,46 @@ export default function EmployeeClient({
         </div>
       )}
 
-      {/* Search Bar & Master Data Controls (Sticky) */}
-      <div className="space-y-2">
-        <div className="relative">
-          <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-500" />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => {
-              setSearchTerm(e.target.value);
-              setCurrentPage(1);
-            }}
-            placeholder="Search employees (comma-separated for OR, e.g. agra, delhi, amit)..."
-            className="w-full pl-9 pr-3 py-1.5 text-xs rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#3B5E78] shadow-xs"
-          />
-        </div>
-
-        <MasterDataControls
-          activeView={activeView}
-          onViewChange={(v) => {
-            setActiveView(v);
-            setCurrentPage(1);
-          }}
-          viewCounts={viewCounts}
-          vacantCount={filteredKpis.vacant}
-          requiredCount={employeeFieldConfigs?.filter((f) => f.requiredOnCreate).length || 0}
-          sortOptions={employeeSortOptions}
-          currentSort={currentSort}
-          onSortChange={setCurrentSort}
-          onResetSort={() => setCurrentSort({ field: "name", direction: "asc" })}
-          filterGroups={employeeFilterGroups}
-          activeFilters={activeFilters}
-          onApplyFilters={(f) => {
-            setActiveFilters(f);
-            setCurrentPage(1);
-          }}
-          onClearFilters={() => {
-            setActiveFilters({});
-            setCurrentPage(1);
-          }}
-          onRemoveFilterChip={handleRemoveFilterChip}
-          totalMatchingCount={filteredEmployees.length}
-          totalRecordsCount={employees.length}
-          inlineFilterPanel={true}
+      {/* Compact Master Data Controls (Search beside Filter + Top Pagination) */}
+      <MasterDataControls
+        activeView={activeView}
+        onViewChange={(v) => {
+          setActiveView(v);
+          setCurrentPage(1);
+        }}
+        viewCounts={viewCounts}
+        vacantCount={filteredKpis.vacant}
+        searchQuery={searchTerm}
+        onSearchChange={(q) => {
+          setSearchTerm(q);
+          setCurrentPage(1);
+        }}
+        searchPlaceholder="Search employees (comma for OR)..."
+        sortOptions={employeeSortOptions}
+        currentSort={currentSort}
+        onSortChange={setCurrentSort}
+        onResetSort={() => setCurrentSort({ field: "name", direction: "asc" })}
+        filterGroups={employeeFilterGroups}
+        activeFilters={activeFilters}
+        onApplyFilters={(f) => {
+          setActiveFilters(f);
+          setCurrentPage(1);
+        }}
+        onClearFilters={() => {
+          setActiveFilters({});
+          setCurrentPage(1);
+        }}
+        onRemoveFilterChip={handleRemoveFilterChip}
+        totalMatchingCount={filteredEmployees.length}
+        totalRecordsCount={employees.length}
+        topPagination={{
+          totalItems: filteredEmployees.length,
+          currentPage,
+          pageSize,
+          onPageChange: setCurrentPage,
+          onPageSizeChange: setPageSize,
+        }}
+        inlineFilterPanel={true}
           extraToolbarControls={
             <div className="relative">
               <button
@@ -1075,15 +1079,26 @@ export default function EmployeeClient({
           }
         />
       </div>
-      </div>
 
       {/* VIEW 1: DIRECTORY TABLE */}
       {viewMode === "TABLE" ? (
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 shadow-xs overflow-hidden">
-          <div className="overflow-x-auto">
+        <div className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E2024] shadow-xs overflow-hidden">
+          <div className="overflow-auto max-h-[calc(100vh-225px)]">
             <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-[#E9E7E1] dark:border-[#32363E] bg-[#E9E7E1]/60 dark:bg-[#26292E] text-[11px] font-semibold text-[#6B7280] dark:text-[#868E9A] uppercase tracking-wider">
+              <thead className="sticky top-0 z-20 bg-[#E9E7E1] dark:bg-[#26292E]">
+                <tr className="border-b border-slate-300 dark:border-slate-600 bg-[#E9E7E1] dark:bg-[#26292E] text-[11px] font-semibold text-slate-700 dark:text-slate-200 uppercase tracking-wider">
+                  <th
+                    className="sticky left-0 z-30 w-[44px] min-w-[44px] px-2 py-2.5 text-center bg-[#E9E7E1] dark:bg-[#26292E] border-r border-slate-300 dark:border-slate-600"
+                    title="Beat / Client / Lead Actions"
+                  >
+                    Act
+                  </th>
+                  <th
+                    className="sticky left-[44px] z-30 px-3 py-2.5 whitespace-nowrap bg-[#E9E7E1] dark:bg-[#26292E] border-r border-slate-300 dark:border-slate-600 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.12)]"
+                    title="Immutable Multi-Tenant Master ID"
+                  >
+                    User ID
+                  </th>
                   {orderedVisibleColumns.map((col) => {
                     const sortKeyMap: Record<string, string> = {
                       empCode: "empCode",
@@ -1111,20 +1126,49 @@ export default function EmployeeClient({
                       );
                     }
                     return (
-                      <th key={col.key} className="px-4 py-3 whitespace-nowrap">
+                      <th key={col.key} className="px-4 py-2.5 whitespace-nowrap bg-[#E9E7E1] dark:bg-[#26292E]">
                         {col.displayName}
                       </th>
                     );
                   })}
-                  <th className="px-4 py-3 text-right">Actions</th>
+                  <th className="px-4 py-2.5 text-right bg-[#E9E7E1] dark:bg-[#26292E]">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E9E7E1] dark:divide-[#32363E] text-xs bg-[#F7F6F2] dark:bg-[#1E2024]">
-                {paginatedEmployees.map((emp) => (
+                {paginatedEmployees.map((emp, rowIdx) => {
+                  const displayMasterId = resolveMasterDisplayId(
+                    emp,
+                    MASTER_ID_PREFIX.EMPLOYEE,
+                    rowIdx + 1
+                  );
+                  return (
                   <tr
                     key={emp.id}
-                    className="hover:bg-[#E9E7E1]/40 dark:hover:bg-[#26292E]/70 transition"
+                    className="group hover:bg-[#E9E7E1] dark:hover:bg-[#26292E] transition"
                   >
+                    {/* Leading Action Box before frozen ID column */}
+                    <td className="sticky left-0 z-10 w-[44px] min-w-[44px] px-1.5 py-2 text-center bg-[#F7F6F2] dark:bg-[#1E2024] group-hover:bg-[#E9E7E1] dark:group-hover:bg-[#26292E] border-r border-slate-300/80 dark:border-slate-700/80">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setActionPopupTarget({
+                            id: emp.id,
+                            label: emp.name,
+                            masterId: displayMasterId,
+                          })
+                        }
+                        title={`View Beat, Client & Lead List for ${displayMasterId}`}
+                        className="h-6 w-6 inline-flex items-center justify-center rounded border border-[#3B5E78]/40 bg-[#3B5E78]/10 hover:bg-[#3B5E78] text-[#3B5E78] hover:text-white dark:border-[#76A2C4]/40 dark:text-[#76A2C4] dark:hover:bg-[#76A2C4] dark:hover:text-slate-950 transition font-bold text-[10px]"
+                      >
+                        <Briefcase className="w-3 h-3" />
+                      </button>
+                    </td>
+                    {/* Frozen First Data Column: Immutable Multi-Tenant User ID */}
+                    <td className="sticky left-[44px] z-10 px-3 py-2 whitespace-nowrap bg-[#F7F6F2] dark:bg-[#1E2024] group-hover:bg-[#E9E7E1] dark:group-hover:bg-[#26292E] border-r border-slate-300/80 dark:border-slate-700/80 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]">
+                      <span className="font-mono text-[11px] font-bold text-[#3B5E78] dark:text-[#76A2C4] bg-[#3B5E78]/10 dark:bg-[#76A2C4]/15 px-1.5 py-0.5 rounded">
+                        {displayMasterId}
+                      </span>
+                    </td>
                     {orderedVisibleColumns.map((col) => {
                       if (col.key === "empCode") {
                         return (
@@ -1335,7 +1379,8 @@ export default function EmployeeClient({
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -2202,6 +2247,16 @@ export default function EmployeeClient({
           router.refresh();
           window.location.reload();
         }}
+      />
+
+      {/* Leading Action Box Popup: Beat, Client & Lead List + Share/Transfer */}
+      <ActionAssignmentsModal
+        isOpen={Boolean(actionPopupTarget)}
+        onClose={() => setActionPopupTarget(null)}
+        sourceType="EMPLOYEE"
+        sourceId={actionPopupTarget?.id || ""}
+        sourceLabel={actionPopupTarget?.label || ""}
+        sourceMasterId={actionPopupTarget?.masterId || ""}
       />
     </div>
   );

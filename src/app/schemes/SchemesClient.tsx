@@ -542,37 +542,8 @@ export default function SchemesClient({
         </div>
       )}
 
-      {/* Sticky Master Data Controls */}
-      <div className="sticky top-0 z-20 bg-[#F4F3EF] dark:bg-[#181A1E] py-2 space-y-2.5 border-b border-slate-300/80 dark:border-slate-700/80">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg border border-slate-200">
-            <button
-              type="button"
-              onClick={() => setViewMode("cards")}
-              className={`flex items-center gap-1.5 px-3 py-1 rounded text-xs font-medium transition ${
-                viewMode === "cards"
-                  ? "bg-white text-slate-800 shadow-xs"
-                  : "text-slate-500 hover:text-slate-700"
-              }`}
-            >
-              <LayoutGrid className="w-3.5 h-3.5" />
-              Cards
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("table")}
-              className={`flex items-center gap-1.5 px-3 py-1 rounded text-xs font-medium transition ${
-                viewMode === "table"
-                  ? "bg-white text-slate-800 shadow-xs"
-                  : "text-slate-500 hover:text-slate-700"
-              }`}
-            >
-              <Table className="w-3.5 h-3.5" />
-              Data Table
-            </button>
-          </div>
-        </div>
-
+      {/* Opaque Sticky Master Data Controls */}
+      <div className="sticky top-0 z-30 bg-[#F4F3EF] dark:bg-[#181A1E] py-1.5 border-b border-slate-300 dark:border-slate-700 shadow-xs">
         <MasterDataControls
           activeView={activeView}
           onViewChange={setActiveView}
@@ -591,6 +562,34 @@ export default function SchemesClient({
           totalMatchingCount={filteredSchemes.length}
           totalRecordsCount={schemes.length}
           inlineFilterPanel={true}
+          extraToolbarControls={
+            <div className="flex items-center gap-0.5 bg-slate-100 dark:bg-slate-900 p-0.5 rounded-lg border border-slate-300 dark:border-slate-700">
+              <button
+                type="button"
+                onClick={() => setViewMode("cards")}
+                className={`flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium transition ${
+                  viewMode === "cards"
+                    ? "bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 shadow-xs"
+                    : "text-slate-500 hover:text-slate-700"
+                }`}
+              >
+                <LayoutGrid className="w-3 h-3" />
+                Cards
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("table")}
+                className={`flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium transition ${
+                  viewMode === "table"
+                    ? "bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 shadow-xs"
+                    : "text-slate-500 hover:text-slate-700"
+                }`}
+              >
+                <Table className="w-3 h-3" />
+                Table
+              </button>
+            </div>
+          }
         />
       </div>
 

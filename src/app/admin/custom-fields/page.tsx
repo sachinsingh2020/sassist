@@ -36,7 +36,8 @@ import {
 
 const MODULES = [
   { key: "PRODUCT", label: "Product Master", desc: "Catalog items, pricing, SKUs, inventory" },
-  { key: "CLIENT", label: "Client / Lead Master", desc: "Leads, prospects, retailers, accounts" },
+  { key: "CLIENT", label: "Client Master", desc: "Retailers, distributors, accounts" },
+  { key: "LEAD", label: "Lead Master", desc: "Leads, pipeline stages, follow-ups" },
   { key: "ADDRESS", label: "Address Master", desc: "Locations, territories, beats, pincodes" },
   { key: "EMPLOYEE", label: "Employee Master", desc: "Sales reps, ASMs, designations, hierarchy" },
   { key: "SCHEME", label: "Scheme Master", desc: "Trade discounts, BOGO, slab benefits" },
@@ -95,9 +96,13 @@ export default function CustomFieldsAdminPage() {
   const moduleToPanelMap: Record<string, string> = {
     EMPLOYEE: "EMPLOYEE_MASTER",
     CLIENT: "CLIENT_MASTER",
+    LEAD: "LEAD_MASTER",
     PRODUCT: "PRODUCT_MASTER",
     ADDRESS: "ADDRESS_MASTER",
     SCHEME: "SCHEME_MASTER",
+    TARGET: "TARGET_MASTER",
+    SLA: "SLA_MASTER",
+    ORDER: "ORDER_REPORT",
   };
   const currentPanelKey = moduleToPanelMap[selectedModule] || "EMPLOYEE_MASTER";
   const [disabledSystemKeys, setDisabledSystemKeys] = useState<Record<string, boolean>>({});

@@ -237,8 +237,8 @@ export default function LeadsPipelineClient({ initialData }: LeadsPipelineClient
 
   return (
     <div className="w-full space-y-3 pb-12">
-      {/* Sticky Header + Controls */}
-      <div className="sticky top-0 z-20 bg-[#F4F3EF] dark:bg-[#181A1E] pt-1 pb-2 space-y-2.5 border-b border-slate-300/80 dark:border-slate-700/80">
+      {/* Opaque Sticky Header + Controls */}
+      <div className="sticky top-0 z-30 bg-[#F4F3EF] dark:bg-[#181A1E] pt-0.5 pb-1.5 space-y-1.5 border-b border-slate-300 dark:border-slate-700 shadow-xs">
         {/* Header bar */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
@@ -283,64 +283,53 @@ export default function LeadsPipelineClient({ initialData }: LeadsPipelineClient
           </div>
         )}
 
-        {/* Master Data Controls */}
-        <div className="space-y-2.5">
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-            <div className="relative flex-1">
-              <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
-              <input
-                type="text"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Search leads by company, contact person, phone, email, address..."
-                className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-cyan-500 shadow-xs"
-              />
-            </div>
-
-            <div className="flex rounded-xl border border-slate-200 dark:border-slate-800 p-0.5 bg-slate-100 dark:bg-slate-900 shrink-0">
+        {/* Master Data Controls: Search beside Filter */}
+        <MasterDataControls
+          activeView={activeView}
+          onViewChange={setActiveView}
+          viewCounts={viewCounts}
+          searchQuery={searchTerm}
+          onSearchChange={setSearchTerm}
+          searchPlaceholder="Search leads by company, contact, phone..."
+          sortOptions={leadSortOptions}
+          currentSort={currentSort}
+          onSortChange={setCurrentSort}
+          onResetSort={() => setCurrentSort({ field: "businessName", direction: "asc" })}
+          filterGroups={leadFilterGroups}
+          activeFilters={activeFilters}
+          onApplyFilters={setActiveFilters}
+          onClearFilters={() => setActiveFilters({})}
+          onRemoveFilterChip={handleRemoveFilterChip}
+          totalMatchingCount={filteredLeads.length}
+          totalRecordsCount={leads.length}
+          inlineFilterPanel={true}
+          extraToolbarControls={
+            <div className="flex rounded-lg border border-slate-300 dark:border-slate-700 p-0.5 bg-slate-100 dark:bg-slate-900 shrink-0">
               <button
                 type="button"
                 onClick={() => setViewFormat("KANBAN")}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition ${
+                className={`px-2 py-0.5 text-[11px] font-semibold rounded transition ${
                   viewFormat === "KANBAN"
                     ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs"
                     : "text-slate-500 hover:text-slate-900"
                 }`}
               >
-                Kanban Board
+                Kanban
               </button>
               <button
                 type="button"
                 onClick={() => setViewFormat("TABLE")}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition ${
+                className={`px-2 py-0.5 text-[11px] font-semibold rounded transition ${
                   viewFormat === "TABLE"
                     ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs"
                     : "text-slate-500 hover:text-slate-900"
                 }`}
               >
-                Data Table View
+                Table
               </button>
             </div>
-          </div>
-
-          <MasterDataControls
-            activeView={activeView}
-            onViewChange={setActiveView}
-            viewCounts={viewCounts}
-            sortOptions={leadSortOptions}
-            currentSort={currentSort}
-            onSortChange={setCurrentSort}
-            onResetSort={() => setCurrentSort({ field: "businessName", direction: "asc" })}
-            filterGroups={leadFilterGroups}
-            activeFilters={activeFilters}
-            onApplyFilters={setActiveFilters}
-            onClearFilters={() => setActiveFilters({})}
-            onRemoveFilterChip={handleRemoveFilterChip}
-            totalMatchingCount={filteredLeads.length}
-            totalRecordsCount={leads.length}
-            inlineFilterPanel={true}
-          />
-        </div>
+          }
+        />
       </div>
 
       {/* Main Content: Kanban Board vs Table View */}

@@ -642,8 +642,8 @@ export default function ProductClient({
         </div>
       )}
 
-      {/* Sticky Master Data Controls */}
-      <div className="sticky top-0 z-20 bg-[#F4F3EF] dark:bg-[#181A1E] py-2 border-b border-slate-300/80 dark:border-slate-700/80">
+      {/* Opaque Sticky Master Data Controls */}
+      <div className="sticky top-0 z-30 bg-[#F4F3EF] dark:bg-[#181A1E] py-1.5 border-b border-slate-300 dark:border-slate-700 shadow-xs">
         <MasterDataControls
           activeView={activeView}
           onViewChange={(v) => {
@@ -651,28 +651,44 @@ export default function ProductClient({
             setCurrentPage(1);
           }}
           viewCounts={viewCounts}
-        searchQuery={searchTerm}
-        onSearchChange={setSearchTerm}
-        searchPlaceholder="Search by SKU, Product Name, Barcode, Brand..."
-        filterGroups={productFilterGroups}
-        activeFilters={activeFilters}
-        onFilterChange={(k: string, v: any) => setActiveFilters((prev) => ({ ...prev, [k]: v }))}
-        onClearAllFilters={() => setActiveFilters({})}
-        onRemoveFilterChip={handleRemoveFilterChip}
-        sortOptions={productSortOptions}
-        currentSort={currentSort}
-        onSortChange={setCurrentSort}
-        totalMatchingCount={filteredProducts.length}
-        totalRecordsCount={products.length}
-        inlineFilterPanel={true}
-      />
+          searchQuery={searchTerm}
+          onSearchChange={(q) => {
+            setSearchTerm(q);
+            setCurrentPage(1);
+          }}
+          searchPlaceholder="Search SKU, Product Name, Barcode, Brand..."
+          filterGroups={productFilterGroups}
+          activeFilters={activeFilters}
+          onFilterChange={(k: string, v: any) => {
+            setActiveFilters((prev) => ({ ...prev, [k]: v }));
+            setCurrentPage(1);
+          }}
+          onClearAllFilters={() => {
+            setActiveFilters({});
+            setCurrentPage(1);
+          }}
+          onRemoveFilterChip={handleRemoveFilterChip}
+          sortOptions={productSortOptions}
+          currentSort={currentSort}
+          onSortChange={setCurrentSort}
+          totalMatchingCount={filteredProducts.length}
+          totalRecordsCount={products.length}
+          topPagination={{
+            totalItems: filteredProducts.length,
+            currentPage,
+            pageSize,
+            onPageChange: setCurrentPage,
+            onPageSizeChange: setPageSize,
+          }}
+          inlineFilterPanel={true}
+        />
       </div>
 
       {/* Main Products Table */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
+      <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-300 dark:border-slate-700 shadow-xs overflow-hidden">
+        <div className="overflow-auto max-h-[calc(100vh-225px)]">
           <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50/80 text-slate-500 uppercase tracking-wider font-semibold border-b border-slate-200">
+            <thead className="sticky top-0 z-20 bg-[#E9E7E1] dark:bg-[#26292E] text-slate-700 dark:text-slate-200 uppercase tracking-wider font-semibold border-b border-slate-300 dark:border-slate-600">
               <tr>
                 <th className="py-3 px-3 w-8">
                   <input

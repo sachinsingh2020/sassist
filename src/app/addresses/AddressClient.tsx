@@ -532,10 +532,10 @@ export default function AddressClient({
 
   return (
     <div className="w-full space-y-3">
-      {/* Sticky Header Area: Title Row + Search + Controls */}
-      <div className="sticky top-0 z-20 bg-[#F4F3EF] dark:bg-[#181A1E] pt-1 pb-2 space-y-2.5 border-b border-slate-300/80 dark:border-slate-700/80">
+      {/* Opaque Sticky Header Area (Excel Freeze Panes) */}
+      <div className="sticky top-0 z-30 bg-[#F4F3EF] dark:bg-[#181A1E] pt-0.5 pb-1.5 space-y-1.5 border-b border-slate-300 dark:border-slate-700 shadow-xs">
         {/* Header Banner */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-2 border-b border-slate-300 dark:border-slate-700">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 pb-1.5 border-b border-slate-300 dark:border-slate-700">
           <div className="flex items-center gap-2.5">
             <span className="p-2 rounded-xl bg-[#3B5E78] dark:bg-[#76A2C4] text-white dark:text-slate-950 shadow-sm">
               <Compass className="w-5 h-5" />
@@ -608,16 +608,23 @@ export default function AddressClient({
           onSortChange={setCurrentSort}
           totalMatchingCount={filteredAddresses.length}
           totalRecordsCount={addresses.length}
+          topPagination={{
+            totalItems: filteredAddresses.length,
+            currentPage,
+            pageSize,
+            onPageChange: setCurrentPage,
+            onPageSizeChange: setPageSize,
+          }}
           inlineFilterPanel={true}
         />
       </div>
 
       {/* Main Address Table */}
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
+      <div className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
+        <div className="overflow-auto max-h-[calc(100vh-225px)]">
           <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            <thead className="sticky top-0 z-20 bg-[#E9E7E1] dark:bg-[#26292E]">
+              <tr className="border-b border-slate-300 dark:border-slate-600 bg-[#E9E7E1] dark:bg-[#26292E] text-[11px] font-semibold text-slate-700 dark:text-slate-200 uppercase tracking-wider">
                 <SortableTh field="addressLine1" currentSort={currentSort} onSort={setCurrentSort}>
                   Address & Locality
                 </SortableTh>

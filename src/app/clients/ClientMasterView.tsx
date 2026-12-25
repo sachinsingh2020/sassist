@@ -441,11 +441,11 @@ export default function ClientMasterView({
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 w-full space-y-3">
-      {/* Sticky Header Area */}
-      <div className="sticky top-0 z-20 bg-[#F4F3EF] dark:bg-[#181A1E] pt-1 pb-2 space-y-2.5 border-b border-slate-300/80 dark:border-slate-700/80">
+    <div className="w-full space-y-2">
+      {/* Opaque Sticky Header Area (Excel Freeze Panes) */}
+      <div className="sticky top-0 z-30 bg-[#F4F3EF] dark:bg-[#181A1E] pt-0.5 pb-1.5 space-y-1.5 border-b border-slate-300 dark:border-slate-700 shadow-xs">
         {/* Header Banner */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-1.5 border-b border-slate-300 dark:border-slate-700">
           <div>
             <div className="flex items-center gap-2">
               <span className="p-2 rounded-xl bg-gradient-to-tr from-rose-500 to-indigo-600 text-white shadow-md shadow-rose-500/20">
@@ -474,57 +474,54 @@ export default function ClientMasterView({
           </div>
         </div>
 
-        {/* Master Data Controls: Inline Filtering, Sorting */}
-        <div className="space-y-2.5">
-          <div className="relative">
-            <Search className="w-4 h-4 absolute left-3 top-3 text-slate-400" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => {
-                setSearchTerm(e.target.value);
-                setCurrentPage(1);
-              }}
-              placeholder="Search by business name, contact person, code, mobile, state, or city..."
-              className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-500 shadow-xs"
-            />
-          </div>
-
-          <MasterDataControls
-            activeView={activeView}
-            onViewChange={(v) => {
-              setActiveView(v);
-              setCurrentPage(1);
-            }}
-            viewCounts={viewCounts}
-            sortOptions={clientSortOptions}
-            currentSort={currentSort}
-            onSortChange={setCurrentSort}
-            onResetSort={() => setCurrentSort({ field: "businessName", direction: "asc" })}
-            filterGroups={clientFilterGroups}
-            activeFilters={activeFilters}
-            onApplyFilters={(f) => {
-              setActiveFilters(f);
-              setCurrentPage(1);
-            }}
-            onClearFilters={() => {
-              setActiveFilters({});
-              setCurrentPage(1);
-            }}
-            onRemoveFilterChip={handleRemoveFilterChip}
-            totalMatchingCount={filteredClients.length}
-            totalRecordsCount={clients.length}
-            inlineFilterPanel={true}
-          />
-        </div>
+        {/* Master Data Controls: Search beside Filter + Top Pagination */}
+        <MasterDataControls
+          activeView={activeView}
+          onViewChange={(v) => {
+            setActiveView(v);
+            setCurrentPage(1);
+          }}
+          viewCounts={viewCounts}
+          searchQuery={searchTerm}
+          onSearchChange={(q) => {
+            setSearchTerm(q);
+            setCurrentPage(1);
+          }}
+          searchPlaceholder="Search business, contact, code, mobile, city..."
+          sortOptions={clientSortOptions}
+          currentSort={currentSort}
+          onSortChange={setCurrentSort}
+          onResetSort={() => setCurrentSort({ field: "businessName", direction: "asc" })}
+          filterGroups={clientFilterGroups}
+          activeFilters={activeFilters}
+          onApplyFilters={(f) => {
+            setActiveFilters(f);
+            setCurrentPage(1);
+          }}
+          onClearFilters={() => {
+            setActiveFilters({});
+            setCurrentPage(1);
+          }}
+          onRemoveFilterChip={handleRemoveFilterChip}
+          totalMatchingCount={filteredClients.length}
+          totalRecordsCount={clients.length}
+          topPagination={{
+            totalItems: filteredClients.length,
+            currentPage,
+            pageSize,
+            onPageChange: setCurrentPage,
+            onPageSizeChange: setPageSize,
+          }}
+          inlineFilterPanel={true}
+        />
       </div>
 
       {/* Main Clients Table */}
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
+      <div className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
+        <div className="overflow-auto max-h-[calc(100vh-225px)]">
           <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+            <thead className="sticky top-0 z-20 bg-[#E9E7E1] dark:bg-[#26292E]">
+              <tr className="border-b border-slate-300 dark:border-slate-600 bg-[#E9E7E1] dark:bg-[#26292E] text-[11px] font-semibold text-slate-700 dark:text-slate-200 uppercase tracking-wider">
                 <SortableTh columnKey="businessName" label="Code & Business" currentSort={currentSort} onSort={setCurrentSort} />
                 <SortableTh columnKey="clientType" label="Type" currentSort={currentSort} onSort={setCurrentSort} />
                 <SortableTh columnKey="contactName" label="Contact & Phone" currentSort={currentSort} onSort={setCurrentSort} />
