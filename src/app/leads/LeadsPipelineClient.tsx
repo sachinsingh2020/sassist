@@ -33,6 +33,8 @@ import MasterDataControls, {
   SortConfig,
   FilterGroupConfig,
 } from "@/components/MasterDataControls";
+import ColumnsPopover from "@/components/ColumnsPopover";
+import { ColumnConfigItem, getDefaultColumnConfigs } from "@/lib/columnCatalog";
 
 interface LeadsPipelineClientProps {
   initialData: {
@@ -59,6 +61,27 @@ const STAGES = [
 ];
 
 export default function LeadsPipelineClient({ initialData }: LeadsPipelineClientProps) {
+  const [columnConfigs, setColumnConfigs] = useState<ColumnConfigItem[]>(() => {
+    const defaults = getDefaultColumnConfigs("LEAD_MASTER");
+    if (typeof window !== "undefined") {
+      try {
+        const raw = localStorage.getItem("sassist_cols_LEAD_MASTER");
+        if (raw) {
+          const parsed = JSON.parse(raw) as ColumnConfigItem[];
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch {}
+    }
+    return defaults;
+  });
+  const saveLeadCols = (next: ColumnConfigItem[]) => {
+    setColumnConfigs(next);
+    try { localStorage.setItem("sassist_cols_LEAD_MASTER", JSON.stringify(next)); } catch {}
+  };
+  const resetLeadCols = () => {
+    setColumnConfigs(getDefaultColumnConfigs("LEAD_MASTER"));
+    try { localStorage.removeItem("sassist_cols_LEAD_MASTER"); } catch {}
+  };
   const [data, setData] = useState(initialData);
   const [leads, setLeads] = useState(initialData.leads);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -304,29 +327,32 @@ export default function LeadsPipelineClient({ initialData }: LeadsPipelineClient
           totalRecordsCount={leads.length}
           inlineFilterPanel={true}
           extraToolbarControls={
-            <div className="flex rounded-lg border border-slate-300 dark:border-slate-700 p-0.5 bg-slate-100 dark:bg-slate-900 shrink-0">
-              <button
-                type="button"
-                onClick={() => setViewFormat("KANBAN")}
-                className={`px-2 py-0.5 text-[11px] font-semibold rounded transition ${
-                  viewFormat === "KANBAN"
-                    ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs"
-                    : "text-slate-500 hover:text-slate-900"
-                }`}
-              >
-                Kanban
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewFormat("TABLE")}
-                className={`px-2 py-0.5 text-[11px] font-semibold rounded transition ${
-                  viewFormat === "TABLE"
-                    ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs"
-                    : "text-slate-500 hover:text-slate-900"
-                }`}
-              >
-                Table
-              </button>
+            <div className="flex items-center gap-1.5">
+              <ColumnsPopover columns={columnConfigs} onSave={saveLeadCols} onReset={resetLeadCols} />
+              <div className="flex rounded-lg border border-slate-300 dark:border-slate-700 p-0.5 bg-slate-100 dark:bg-slate-900 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setViewFormat("KANBAN")}
+                  className={`px-2 py-0.5 text-[11px] font-semibold rounded transition ${
+                    viewFormat === "KANBAN"
+                      ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs"
+                      : "text-slate-500 hover:text-slate-900"
+                  }`}
+                >
+                  Kanban
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewFormat("TABLE")}
+                  className={`px-2 py-0.5 text-[11px] font-semibold rounded transition ${
+                    viewFormat === "TABLE"
+                      ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs"
+                      : "text-slate-500 hover:text-slate-900"
+                  }`}
+                >
+                  Table
+                </button>
+              </div>
             </div>
           }
         />

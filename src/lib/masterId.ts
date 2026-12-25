@@ -1,6 +1,6 @@
 /**
  * Multi-Tenant Master ID Helper
- * Pattern: <Master Prefix><cmpid><Auto-Incrementing Number>
+ * Pattern: <Master Prefix><cmpid><Auto-Incrementing Number> (NO hyphens/dashes)
  * Examples:
  *   Employee (E), Company 1 -> E11, E12, E13...
  *   Employee (E), Company 2 -> E21, E22, E26...
@@ -28,9 +28,19 @@ export function formatMasterId(prefix: string, cmpid: number | null | undefined,
 }
 
 /**
- * Resolves a stable, immutable display ID for any master record.
- * Prefers persisted `empid` / `masterId` / `customFields.masterId` when present,
- * otherwise deterministically derives `<Prefix><cmpid><seqIndex>` for existing rows.
+ * Strips any legacy hyphen (e.g. "1-5" -> "E15") and ensures clean prefix formatting.
+ */
+export function normalizeMasterIdString(raw: string, prefix: string): string {
+  const cleaned = raw.trim().replace(/-/g, "");
+  if (!cleaned) return "";
+  if (cleaned.toUpperCase().startsWith(prefix.toUpperCase())) {
+    return `${prefix.toUpperCase()}${cleaned.slice(prefix.length)}`;
+  }
+  return `${prefix.toUpperCase()}${cleaned}`;
+}
+
+/**
+ * Resolves a stable, immutable, hyphen-free display ID for any master record.
  */
 export function resolveMasterDisplayId(
   record: Record<string, any> | null | undefined,
@@ -42,15 +52,15 @@ export function resolveMasterDisplayId(
   const cmpid = typeof record.cmpid === "number" && record.cmpid > 0 ? record.cmpid : 1;
 
   if (typeof record.empid === "string" && record.empid.trim()) {
-    return record.empid.trim();
+    return normalizeMasterIdString(record.empid, prefix);
   }
   if (typeof record.masterId === "string" && record.masterId.trim()) {
-    return record.masterId.trim();
+    return normalizeMasterIdString(record.masterId, prefix);
   }
   if (record.customFields && typeof record.customFields === "object") {
     const cfId = (record.customFields as Record<string, any>).masterId;
     if (typeof cfId === "string" && cfId.trim()) {
-      return cfId.trim();
+      return normalizeMasterIdString(cfId, prefix);
     }
   }
   if (typeof record.empSeq === "number" && record.empSeq > 0) {

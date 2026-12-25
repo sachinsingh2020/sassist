@@ -431,3 +431,54 @@ export async function getAddressGeoOptions() {
     territories,
   };
 }
+
+/**
+ * Seeds Indian Zones, States (with state codes), Districts, Main Cities, Towns & Talukas
+ * into Address Master idempotently (skips already-existing state+city rows).
+ */
+export async function seedIndianGeoAddresses() {
+  const { INDIA_GEO_DATA } = await import("@/lib/geoData");
+  const cmpid = await getCurrentCmpId();
+
+  const existing = await prisma.address.findMany({
+    where: { cmpid },
+    select: { state: true, city: true },
+  });
+  const existingSet = new Set(
+    existing.map((e) => `${e.state.toLowerCase()}|${e.city.toLowerCase()}`)
+  );
+
+  let inserted = 0;
+  for (const st of INDIA_GEO_DATA) {
+    for (const c of st.cities) {
+      const key = `${st.name.toLowerCase()}|${c.name.toLowerCase()}`;
+      if (existingSet.has(key)) continue;
+
+      await prisma.address.create({
+        data: {
+          cmpid,
+          addressLine1: `${c.name}, ${st.name}`,
+          country: st.country,
+          state: st.name,
+          stateCode: st.code,
+          city: c.name,
+          cityCode: c.code,
+          district: c.district,
+          zone: st.zone,
+          territory: c.territories[0] || c.name,
+          taluka: c.taluka || c.name,
+          townLocality: c.town || c.name,
+          pincode: c.samplePincodes[0] || "000000",
+          status: "ACTIVE",
+        },
+      });
+      inserted++;
+    }
+  }
+
+  revalidatePath("/addresses");
+  revalidatePath("/employees");
+  revalidatePath("/clients");
+  revalidatePath("/leads");
+  return { success: true, inserted };
+}

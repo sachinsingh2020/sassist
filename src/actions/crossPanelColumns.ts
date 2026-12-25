@@ -16,8 +16,8 @@ export async function createCrossPanelLink(data: {
   sourceColumnKey: string;
   displayLabel: string;
 }) {
-  if (data.targetPanelKey === data.sourcePanelKey) {
-    throw new Error("Source and target panels cannot be the same.");
+  if (!data.sourceColumnKey.trim() || !data.displayLabel.trim()) {
+    throw new Error("Source field and display label are required.");
   }
 
   const link = await prisma.crossPanelColumnLink.upsert({
@@ -41,9 +41,12 @@ export async function createCrossPanelLink(data: {
 
   revalidatePath("/employees");
   revalidatePath("/clients");
+  revalidatePath("/leads");
   revalidatePath("/addresses");
   revalidatePath("/products");
+  revalidatePath("/schemes");
   revalidatePath("/admin/column-settings");
+  revalidatePath("/admin/custom-fields");
   return { success: true, link };
 }
 
@@ -51,15 +54,19 @@ export async function deleteCrossPanelLink(id: string) {
   await prisma.crossPanelColumnLink.delete({ where: { id } });
   revalidatePath("/employees");
   revalidatePath("/clients");
+  revalidatePath("/leads");
   revalidatePath("/addresses");
   revalidatePath("/products");
+  revalidatePath("/schemes");
   revalidatePath("/admin/column-settings");
+  revalidatePath("/admin/custom-fields");
   return { success: true };
 }
 
 /**
- * Enriches a panel's dataset with live values from linked columns in other panels.
- * Keeps foreign-key/lookup mapping synced directly from the database.
+ * Enriches a panel's dataset with live values directly from ANY linked database table/field.
+ * Supports: EMPLOYEE_MASTER, ADDRESS_MASTER, CLIENT_MASTER, LEAD_MASTER, PRODUCT_MASTER, SCHEME_MASTER,
+ * plus direct database model aliases (DB_EMPLOYEE, DB_ADDRESS, DB_CLIENT, DB_LEAD, DB_PRODUCT, DB_SCHEME).
  */
 export async function enrichRecordsWithCrossPanelData(
   targetPanelKey: string,
@@ -70,61 +77,109 @@ export async function enrichRecordsWithCrossPanelData(
     return { records, links };
   }
 
-  const neededSources = new Set(links.map((l) => l.sourcePanelKey));
+  const normalizeSrc = (k: string) =>
+    k
+      .replace(/^DB_/, "")
+      .replace(/_MASTER$/, "")
+      .replace(/_REPORT$/, "");
 
-  const [addresses, employees, clients] = await Promise.all([
-    neededSources.has("ADDRESS_MASTER") ? prisma.address.findMany() : Promise.resolve([]),
-    neededSources.has("EMPLOYEE_MASTER") ? prisma.employee.findMany() : Promise.resolve([]),
-    neededSources.has("CLIENT_MASTER") ? prisma.client.findMany() : Promise.resolve([]),
+  const needed = new Set(links.map((l) => normalizeSrc(l.sourcePanelKey)));
+
+  const [addresses, employees, clients, leads, products, schemes] = await Promise.all([
+    needed.has("ADDRESS") ? prisma.address.findMany() : Promise.resolve([]),
+    needed.has("EMPLOYEE") ? prisma.employee.findMany() : Promise.resolve([]),
+    needed.has("CLIENT") ? prisma.client.findMany() : Promise.resolve([]),
+    needed.has("LEAD") ? prisma.lead.findMany() : Promise.resolve([]),
+    needed.has("PRODUCT") ? prisma.product.findMany() : Promise.resolve([]),
+    needed.has("SCHEME") ? prisma.scheme.findMany() : Promise.resolve([]),
   ]);
 
   const addrById = new Map(addresses.map((a) => [a.id, a]));
   const empById = new Map(employees.map((e) => [e.id, e]));
+  const clientById = new Map(clients.map((c) => [c.id, c]));
 
   const enriched = records.map((rec) => {
     const copy = { ...rec };
 
     for (const link of links) {
       const colFieldKey = `linked_${link.sourcePanelKey}_${link.sourceColumnKey}`;
+      const src = normalizeSrc(link.sourcePanelKey);
       let val: any = "—";
 
-      if (link.sourcePanelKey === "ADDRESS_MASTER") {
+      if (src === "ADDRESS") {
         let matchedAddr = rec.addressId ? addrById.get(rec.addressId) : undefined;
-        if (!matchedAddr && (rec.state || rec.city || rec.territoryName)) {
+        if (!matchedAddr && (rec.state || rec.city || rec.territoryName || rec.zone)) {
           matchedAddr = addresses.find(
             (a) =>
               (rec.city && a.city.toLowerCase() === String(rec.city).toLowerCase()) ||
               (rec.state && a.state.toLowerCase() === String(rec.state).toLowerCase()) ||
               (rec.territoryName &&
                 a.territory &&
-                a.territory.toLowerCase() === String(rec.territoryName).toLowerCase())
+                a.territory.toLowerCase() === String(rec.territoryName).toLowerCase()) ||
+              (rec.zone && a.zone && a.zone.toLowerCase() === String(rec.zone).toLowerCase())
           );
         }
         if (matchedAddr) {
           val = (matchedAddr as any)[link.sourceColumnKey] ?? "—";
         }
-      } else if (link.sourcePanelKey === "EMPLOYEE_MASTER") {
-        const empId = rec.ownerId || rec.managerId || rec.id;
+      } else if (src === "EMPLOYEE") {
+        const cfOwner =
+          rec.customFields && typeof rec.customFields === "object"
+            ? (rec.customFields as Record<string, any>).ownerId
+            : undefined;
+        const empId = rec.ownerId || rec.managerId || cfOwner || (targetPanelKey === "EMPLOYEE_MASTER" ? rec.id : undefined);
         const matchedEmp = empId ? empById.get(empId) : undefined;
         if (matchedEmp) {
           val = (matchedEmp as any)[link.sourceColumnKey] ?? "—";
         }
-      } else if (link.sourcePanelKey === "CLIENT_MASTER") {
-        const matchedClients = clients.filter(
-          (c) =>
-            (targetPanelKey === "EMPLOYEE_MASTER" && c.ownerId === rec.id) ||
-            (targetPanelKey === "ADDRESS_MASTER" && c.addressId === rec.id)
-        );
-        if (matchedClients.length > 0) {
-          val = matchedClients
-            .map((c) => (c as any)[link.sourceColumnKey])
+      } else if (src === "CLIENT") {
+        const direct = rec.clientId ? clientById.get(rec.clientId) : undefined;
+        if (direct) {
+          val = (direct as any)[link.sourceColumnKey] ?? "—";
+        } else {
+          const matchedClients = clients.filter(
+            (c) =>
+              (targetPanelKey === "EMPLOYEE_MASTER" && c.ownerId === rec.id) ||
+              (targetPanelKey === "ADDRESS_MASTER" && c.addressId === rec.id)
+          );
+          if (matchedClients.length > 0) {
+            val = matchedClients
+              .map((c) => (c as any)[link.sourceColumnKey])
+              .filter(Boolean)
+              .slice(0, 3)
+              .join(", ");
+          }
+        }
+      } else if (src === "LEAD") {
+        const matchedLeads = leads.filter((l) => {
+          const cf = (l.customFields && typeof l.customFields === "object"
+            ? l.customFields
+            : {}) as Record<string, any>;
+          return (
+            (targetPanelKey === "EMPLOYEE_MASTER" && cf.ownerId === rec.id) ||
+            (rec.phone && l.phone === rec.phone)
+          );
+        });
+        if (matchedLeads.length > 0) {
+          val = matchedLeads
+            .map((l) => (l as any)[link.sourceColumnKey])
             .filter(Boolean)
             .slice(0, 3)
             .join(", ");
         }
+      } else if (src === "PRODUCT") {
+        const matchedProd = products.find(
+          (p) => (rec.sku && p.sku === rec.sku) || (rec.productId && p.id === rec.productId)
+        );
+        if (matchedProd) val = (matchedProd as any)[link.sourceColumnKey] ?? "—";
+      } else if (src === "SCHEME") {
+        const matchedScheme = schemes.find(
+          (s) => (rec.code && s.code === rec.code) || (rec.schemeId && s.id === rec.schemeId)
+        );
+        if (matchedScheme) val = (matchedScheme as any)[link.sourceColumnKey] ?? "—";
       }
 
-      copy[colFieldKey] = val || "—";
+      copy[colFieldKey] = val !== null && val !== undefined && val !== "" ? val : "—";
     }
 
     return copy;

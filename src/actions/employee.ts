@@ -317,7 +317,7 @@ export async function createEmployee(data: EmployeeInput) {
       _max: { empSeq: true },
     });
     const nextSeq = (maxSeqRow._max.empSeq || 0) + 1;
-    const generatedEmpId = `${actor.cmpid}-${nextSeq}`;
+    const generatedEmpId = `E${actor.cmpid}${nextSeq}`;
 
     // 6. Creation
     const employee = await prisma.employee.create({

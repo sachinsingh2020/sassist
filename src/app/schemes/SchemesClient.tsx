@@ -54,6 +54,8 @@ import MasterDataControls, {
   SortConfig,
   FilterGroupConfig,
 } from "@/components/MasterDataControls";
+import ColumnsPopover from "@/components/ColumnsPopover";
+import { ColumnConfigItem, getDefaultColumnConfigs } from "@/lib/columnCatalog";
 
 interface SchemesClientProps {
   initialSchemes: any[];
@@ -68,6 +70,27 @@ export default function SchemesClient({
 }: SchemesClientProps) {
   const [schemes, setSchemes] = useState(initialSchemes);
   const [searchTerm, setSearchTerm] = useState("");
+  const [columnConfigs, setColumnConfigs] = useState<ColumnConfigItem[]>(() => {
+    const defaults = getDefaultColumnConfigs("SCHEME_MASTER");
+    if (typeof window !== "undefined") {
+      try {
+        const raw = localStorage.getItem("sassist_cols_SCHEME_MASTER");
+        if (raw) {
+          const parsed = JSON.parse(raw) as ColumnConfigItem[];
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch {}
+    }
+    return defaults;
+  });
+  const saveSchemeCols = (next: ColumnConfigItem[]) => {
+    setColumnConfigs(next);
+    try { localStorage.setItem("sassist_cols_SCHEME_MASTER", JSON.stringify(next)); } catch {}
+  };
+  const resetSchemeCols = () => {
+    setColumnConfigs(getDefaultColumnConfigs("SCHEME_MASTER"));
+    try { localStorage.removeItem("sassist_cols_SCHEME_MASTER"); } catch {}
+  };
 
   // Master Views (ACTIVE is ALWAYS default on page open)
   const [activeView, setActiveView] = useState<MasterViewType>("ACTIVE");
@@ -563,31 +586,34 @@ export default function SchemesClient({
           totalRecordsCount={schemes.length}
           inlineFilterPanel={true}
           extraToolbarControls={
-            <div className="flex items-center gap-0.5 bg-slate-100 dark:bg-slate-900 p-0.5 rounded-lg border border-slate-300 dark:border-slate-700">
-              <button
-                type="button"
-                onClick={() => setViewMode("cards")}
-                className={`flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium transition ${
-                  viewMode === "cards"
-                    ? "bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 shadow-xs"
-                    : "text-slate-500 hover:text-slate-700"
-                }`}
-              >
-                <LayoutGrid className="w-3 h-3" />
-                Cards
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode("table")}
-                className={`flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium transition ${
-                  viewMode === "table"
-                    ? "bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 shadow-xs"
-                    : "text-slate-500 hover:text-slate-700"
-                }`}
-              >
-                <Table className="w-3 h-3" />
-                Table
-              </button>
+            <div className="flex items-center gap-1.5">
+              <ColumnsPopover columns={columnConfigs} onSave={saveSchemeCols} onReset={resetSchemeCols} />
+              <div className="flex items-center gap-0.5 bg-slate-100 dark:bg-slate-900 p-0.5 rounded-lg border border-slate-300 dark:border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => setViewMode("cards")}
+                  className={`flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium transition ${
+                    viewMode === "cards"
+                      ? "bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 shadow-xs"
+                      : "text-slate-500 hover:text-slate-700"
+                  }`}
+                >
+                  <LayoutGrid className="w-3 h-3" />
+                  Cards
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode("table")}
+                  className={`flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-medium transition ${
+                    viewMode === "table"
+                      ? "bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 shadow-xs"
+                      : "text-slate-500 hover:text-slate-700"
+                  }`}
+                >
+                  <Table className="w-3 h-3" />
+                  Table
+                </button>
+              </div>
             </div>
           }
         />

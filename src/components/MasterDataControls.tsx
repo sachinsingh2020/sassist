@@ -220,7 +220,13 @@ export default function MasterDataControls({
         const safePage = Math.min(Math.max(1, topPagination.currentPage), totalPages);
         const startIdx = topPagination.totalItems === 0 ? 0 : (safePage - 1) * numericSize + 1;
         const endIdx = Math.min(topPagination.totalItems, safePage * numericSize);
-        return { startIdx, endIdx, totalItems: topPagination.totalItems };
+        const pageNumbers: number[] = [];
+        const maxButtons = 5;
+        let start = Math.max(1, safePage - 2);
+        const end = Math.min(totalPages, start + maxButtons - 1);
+        start = Math.max(1, end - maxButtons + 1);
+        for (let p = start; p <= end; p++) pageNumbers.push(p);
+        return { startIdx, endIdx, totalItems: topPagination.totalItems, safePage, totalPages, pageNumbers };
       })()
     : null;
 
@@ -510,8 +516,8 @@ export default function MasterDataControls({
             )}
           </div>
 
-          {/* Right side: Showing 1-10 of X records + Rows per page dropdown */}
-          <div className="flex items-center gap-2.5 ml-auto shrink-0 text-slate-600 dark:text-slate-400">
+          {/* Right side: Single Top Pagination (Showing X-Y of Z + Rows per page + Prev/Pages/Next) */}
+          <div className="flex items-center gap-2 ml-auto shrink-0 flex-wrap text-slate-600 dark:text-slate-400">
             {paginationSummary ? (
               <>
                 <span className="whitespace-nowrap">
@@ -522,11 +528,10 @@ export default function MasterDataControls({
                   of{" "}
                   <strong className="text-slate-900 dark:text-slate-100 font-mono">
                     {paginationSummary.totalItems}
-                  </strong>{" "}
-                  records
+                  </strong>
                 </span>
                 <label className="inline-flex items-center gap-1 whitespace-nowrap">
-                  <span className="font-medium">Rows per page:</span>
+                  <span className="font-medium">Rows:</span>
                   <select
                     value={topPagination!.pageSize}
                     onChange={(e) => {
@@ -542,6 +547,39 @@ export default function MasterDataControls({
                     ))}
                   </select>
                 </label>
+
+                <div className="inline-flex items-center gap-0.5 pl-1 border-l border-slate-300 dark:border-slate-700">
+                  <button
+                    type="button"
+                    disabled={paginationSummary.safePage <= 1}
+                    onClick={() => topPagination!.onPageChange(paginationSummary.safePage - 1)}
+                    className="h-6 px-2 rounded border border-slate-300 dark:border-slate-600 text-[10px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40"
+                  >
+                    Prev
+                  </button>
+                  {paginationSummary.pageNumbers.map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => topPagination!.onPageChange(p)}
+                      className={`h-6 min-w-[22px] px-1.5 rounded text-[10px] font-semibold transition ${
+                        p === paginationSummary.safePage
+                          ? "bg-[#3B5E78] text-white"
+                          : "border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      }`}
+                    >
+                      {p}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    disabled={paginationSummary.safePage >= paginationSummary.totalPages}
+                    onClick={() => topPagination!.onPageChange(paginationSummary.safePage + 1)}
+                    className="h-6 px-2 rounded border border-slate-300 dark:border-slate-600 text-[10px] font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40"
+                  >
+                    Next
+                  </button>
+                </div>
               </>
             ) : (
               <span className="font-semibold whitespace-nowrap">

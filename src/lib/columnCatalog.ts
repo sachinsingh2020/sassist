@@ -81,7 +81,14 @@ export const SYSTEM_AUDIT_COLUMNS: ColumnCatalogItem[] = [
 
 // Every field is an independent standalone column (no merged/combined cells)
 export const EMPLOYEE_BASE_COLUMNS: ColumnCatalogItem[] = [
-  { key: "empCode", label: "Employee ID", category: "BUSINESS", defaultVisible: true },
+  {
+    key: "empid",
+    label: "empid",
+    category: "SYSTEM",
+    defaultVisible: true,
+    description: "Immutable readable multi-tenant employee ID (e.g. E11, E12)",
+  },
+  { key: "empCode", label: "Employee Code", category: "BUSINESS", defaultVisible: true },
   { key: "name", label: "Employee Name", category: "BUSINESS", defaultVisible: true },
   { key: "designation", label: "Designation", category: "BUSINESS", defaultVisible: true },
   { key: "department", label: "Department", category: "BUSINESS", defaultVisible: true },
@@ -101,24 +108,25 @@ export const PANEL_COLUMN_CATALOG: PanelColumnConfig[] = [
   {
     panelKey: "EMPLOYEE_MASTER",
     label: "Employee Master (Unified View & Export)",
-    description: "Unified table & export columns (View == Download) including Territory, Emergency Phone, Vehicle Number & Audit fields",
+    description: "Unified table & export columns including empid, Territory, Emergency Phone, Vehicle Number & Audit fields",
     columns: EMPLOYEE_BASE_COLUMNS,
   },
   {
     panelKey: "ADDRESS_MASTER",
     label: "Address Master",
-    description: "Unified flat address directory (Country, State, City, Territory, Taluka, State Code, City Code)",
+    description: "Lean master hierarchy only: addressid, country, countryCode, zone, state, stateCode, district, city, cityCode, town, taluka",
     columns: [
+      { key: "addressid", label: "addressid", category: "SYSTEM", defaultVisible: true, description: "Immutable readable multi-tenant address ID (e.g. A11, A12)" },
       { key: "country", label: "Country", category: "BUSINESS", defaultVisible: true },
+      { key: "countryCode", label: "Country Code", category: "BUSINESS", defaultVisible: true },
+      { key: "zone", label: "Zone", category: "BUSINESS", defaultVisible: true },
       { key: "state", label: "State", category: "BUSINESS", defaultVisible: true },
       { key: "stateCode", label: "State Code", category: "BUSINESS", defaultVisible: true },
+      { key: "district", label: "District", category: "BUSINESS", defaultVisible: true },
       { key: "city", label: "City", category: "BUSINESS", defaultVisible: true },
       { key: "cityCode", label: "City Code", category: "BUSINESS", defaultVisible: true },
-      { key: "territory", label: "Territory", category: "BUSINESS", defaultVisible: true },
+      { key: "town", label: "Town", category: "BUSINESS", defaultVisible: true },
       { key: "taluka", label: "Taluka", category: "BUSINESS", defaultVisible: true },
-      { key: "townLocality", label: "Town / Locality", category: "BUSINESS", defaultVisible: true },
-      { key: "pincode", label: "Pincode", category: "BUSINESS", defaultVisible: true },
-      { key: "addressLine1", label: "Address Line 1", category: "BUSINESS", defaultVisible: true },
       { key: "status", label: "Status", category: "BUSINESS", defaultVisible: true },
       ...SYSTEM_AUDIT_COLUMNS.filter((c) => c.key !== "sys_lastLoginAt"),
     ],
@@ -128,14 +136,18 @@ export const PANEL_COLUMN_CATALOG: PanelColumnConfig[] = [
     label: "Client & Outlet Master",
     description: "Independent standalone columns for Client Master (no merged/combined cells)",
     columns: [
-      { key: "masterId", label: "Master ID", category: "SYSTEM", defaultVisible: true },
+      { key: "clientid", label: "clientid", category: "SYSTEM", defaultVisible: true, description: "Immutable readable multi-tenant client ID (e.g. C11, C12)" },
       { key: "clientCode", label: "Client Code", category: "BUSINESS", defaultVisible: true },
       { key: "businessName", label: "Business Name", category: "BUSINESS", defaultVisible: true },
       { key: "clientType", label: "Client Type", category: "BUSINESS", defaultVisible: true },
       { key: "contactName", label: "Contact Name", category: "BUSINESS", defaultVisible: true },
       { key: "phone", label: "Phone Number", category: "BUSINESS", defaultVisible: true },
       { key: "email", label: "Email Address", category: "BUSINESS", defaultVisible: false },
-      { key: "address", label: "Associated Address", category: "BUSINESS", defaultVisible: true },
+      { key: "fullAddress", label: "Full Address", category: "BUSINESS", defaultVisible: true },
+      { key: "landmark", label: "Landmark", category: "BUSINESS", defaultVisible: false },
+      { key: "zone", label: "Zone", category: "BUSINESS", defaultVisible: true },
+      { key: "state", label: "State", category: "BUSINESS", defaultVisible: true },
+      { key: "city", label: "City", category: "BUSINESS", defaultVisible: true },
       { key: "owner", label: "Owner", category: "BUSINESS", defaultVisible: true },
       { key: "sharedTeam", label: "Shared Team", category: "BUSINESS", defaultVisible: true },
       { key: "geotag", label: "Geotag (GPS)", category: "BUSINESS", defaultVisible: true },
@@ -149,12 +161,12 @@ export const PANEL_COLUMN_CATALOG: PanelColumnConfig[] = [
     label: "Lead Master",
     description: "Independent standalone columns for Lead Pipeline",
     columns: [
-      { key: "masterId", label: "Lead ID", category: "SYSTEM", defaultVisible: true },
+      { key: "leadid", label: "leadid", category: "SYSTEM", defaultVisible: true, description: "Immutable readable multi-tenant lead ID (e.g. L11, L12)" },
       { key: "businessName", label: "Business Name", category: "BUSINESS", defaultVisible: true },
       { key: "contactName", label: "Contact Name", category: "BUSINESS", defaultVisible: true },
       { key: "phone", label: "Phone Number", category: "BUSINESS", defaultVisible: true },
       { key: "email", label: "Email Address", category: "BUSINESS", defaultVisible: false },
-      { key: "address", label: "Address", category: "BUSINESS", defaultVisible: true },
+      { key: "fullAddress", label: "Full Address", category: "BUSINESS", defaultVisible: true },
       { key: "leadType", label: "Lead Type", category: "BUSINESS", defaultVisible: true },
       { key: "stage", label: "Stage", category: "BUSINESS", defaultVisible: true },
       { key: "expectedVal", label: "Expected Value", category: "BUSINESS", defaultVisible: true },
@@ -168,7 +180,7 @@ export const PANEL_COLUMN_CATALOG: PanelColumnConfig[] = [
     label: "Product Catalog Master",
     description: "SKU pricing and inventory columns (each field standalone)",
     columns: [
-      { key: "masterId", label: "Product ID", category: "SYSTEM", defaultVisible: true },
+      { key: "productid", label: "productid", category: "SYSTEM", defaultVisible: true, description: "Immutable readable multi-tenant product ID (e.g. P11, P12)" },
       { key: "sku", label: "SKU Code", category: "BUSINESS", defaultVisible: true },
       { key: "barcode", label: "Barcode", category: "BUSINESS", defaultVisible: false },
       { key: "hsnCode", label: "HSN Code", category: "BUSINESS", defaultVisible: false },
@@ -190,7 +202,7 @@ export const PANEL_COLUMN_CATALOG: PanelColumnConfig[] = [
     label: "Scheme & Trade Promotions Master",
     description: "Independent columns for trade schemes and discounts",
     columns: [
-      { key: "masterId", label: "Scheme ID", category: "SYSTEM", defaultVisible: true },
+      { key: "schemeid", label: "schemeid", category: "SYSTEM", defaultVisible: true, description: "Immutable readable multi-tenant scheme ID (e.g. S11, S12)" },
       { key: "code", label: "Scheme Code", category: "BUSINESS", defaultVisible: true },
       { key: "title", label: "Title", category: "BUSINESS", defaultVisible: true },
       { key: "type", label: "Scheme Type", category: "BUSINESS", defaultVisible: true },
@@ -276,7 +288,6 @@ export function getDefaultVisibleColumns(panelKey: string): string[] {
 
 /**
  * Normalizes saved JSON (either legacy string[] or ColumnConfigItem[]) against the full catalog.
- * Also maps legacy combined keys ("empCodeName", "designationDept") cleanly to independent columns.
  */
 export function normalizeColumnConfigs(
   catalogColumns: ColumnCatalogItem[],

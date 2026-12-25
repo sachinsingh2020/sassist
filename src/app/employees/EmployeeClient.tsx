@@ -721,6 +721,8 @@ export default function EmployeeClient({
   // Helper to resolve any column's display value for an employee (used in both Table & Export)
   const getEmployeeColumnValue = (emp: any, key: string): string => {
     switch (key) {
+      case "empid":
+        return resolveMasterDisplayId(emp, MASTER_ID_PREFIX.EMPLOYEE, 1);
       case "empCode":
         return emp.empCode || "—";
       case "name":
@@ -1093,13 +1095,18 @@ export default function EmployeeClient({
                   >
                     Act
                   </th>
-                  <th
-                    className="sticky left-[44px] z-30 px-3 py-2.5 whitespace-nowrap bg-[#E9E7E1] dark:bg-[#26292E] border-r border-slate-300 dark:border-slate-600 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.12)]"
-                    title="Immutable Multi-Tenant Master ID"
-                  >
-                    User ID
-                  </th>
                   {orderedVisibleColumns.map((col) => {
+                    if (col.key === "empid") {
+                      return (
+                        <th
+                          key={col.key}
+                          className="sticky left-[44px] z-30 px-3 py-2.5 whitespace-nowrap bg-[#E9E7E1] dark:bg-[#26292E] border-r border-slate-300 dark:border-slate-600 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.12)]"
+                          title="Immutable Multi-Tenant Employee ID (configurable in Dynamic Field Builder & Columns)"
+                        >
+                          {col.displayName}
+                        </th>
+                      );
+                    }
                     const sortKeyMap: Record<string, string> = {
                       empCode: "empCode",
                       name: "name",
@@ -1146,7 +1153,7 @@ export default function EmployeeClient({
                     key={emp.id}
                     className="group hover:bg-[#E9E7E1] dark:hover:bg-[#26292E] transition"
                   >
-                    {/* Leading Action Box before frozen ID column */}
+                    {/* Leading Action Box before frozen empid column */}
                     <td className="sticky left-0 z-10 w-[44px] min-w-[44px] px-1.5 py-2 text-center bg-[#F7F6F2] dark:bg-[#1E2024] group-hover:bg-[#E9E7E1] dark:group-hover:bg-[#26292E] border-r border-slate-300/80 dark:border-slate-700/80">
                       <button
                         type="button"
@@ -1163,13 +1170,19 @@ export default function EmployeeClient({
                         <Briefcase className="w-3 h-3" />
                       </button>
                     </td>
-                    {/* Frozen First Data Column: Immutable Multi-Tenant User ID */}
-                    <td className="sticky left-[44px] z-10 px-3 py-2 whitespace-nowrap bg-[#F7F6F2] dark:bg-[#1E2024] group-hover:bg-[#E9E7E1] dark:group-hover:bg-[#26292E] border-r border-slate-300/80 dark:border-slate-700/80 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]">
-                      <span className="font-mono text-[11px] font-bold text-[#3B5E78] dark:text-[#76A2C4] bg-[#3B5E78]/10 dark:bg-[#76A2C4]/15 px-1.5 py-0.5 rounded">
-                        {displayMasterId}
-                      </span>
-                    </td>
                     {orderedVisibleColumns.map((col) => {
+                      if (col.key === "empid") {
+                        return (
+                          <td
+                            key={col.key}
+                            className="sticky left-[44px] z-10 px-3 py-2 whitespace-nowrap bg-[#F7F6F2] dark:bg-[#1E2024] group-hover:bg-[#E9E7E1] dark:group-hover:bg-[#26292E] border-r border-slate-300/80 dark:border-slate-700/80 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]"
+                          >
+                            <span className="font-mono text-[11px] font-bold text-[#3B5E78] dark:text-[#76A2C4] bg-[#3B5E78]/10 dark:bg-[#76A2C4]/15 px-1.5 py-0.5 rounded">
+                              {displayMasterId}
+                            </span>
+                          </td>
+                        );
+                      }
                       if (col.key === "empCode") {
                         return (
                           <td key={col.key} className="px-4 py-3 whitespace-nowrap">
@@ -1383,15 +1396,6 @@ export default function EmployeeClient({
                 })}
               </tbody>
             </table>
-          </div>
-          <div className="p-2 border-t border-slate-200 dark:border-slate-800">
-            <MasterPagination
-              totalItems={filteredEmployees.length}
-              currentPage={currentPage}
-              pageSize={pageSize}
-              onPageChange={setCurrentPage}
-              onPageSizeChange={setPageSize}
-            />
           </div>
         </div>
       ) : (

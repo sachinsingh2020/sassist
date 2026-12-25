@@ -38,7 +38,11 @@ import {
   getAddressById,
   checkAddressDuplicate,
   bulkInsertAddresses,
+  seedIndianGeoAddresses,
 } from "@/actions/address";
+import ColumnsPopover from "@/components/ColumnsPopover";
+import { ColumnConfigItem, getDefaultColumnConfigs } from "@/lib/columnCatalog";
+import { resolveMasterDisplayId, MASTER_ID_PREFIX } from "@/lib/masterId";
 import DynamicFormRenderer, {
   FieldDefinitionDTO,
 } from "@/components/custom-fields/DynamicFormRenderer";
@@ -83,6 +87,37 @@ export default function AddressClient({
   const [addresses, setAddresses] = useState(initialAddresses);
   const [stats, setStats] = useState(initialStats);
   const [searchTerm, setSearchTerm] = useState("");
+  const [seedingGeo, setSeedingGeo] = useState(false);
+  const [columnConfigs, setColumnConfigs] = useState<ColumnConfigItem[]>(() => {
+    const defaults = getDefaultColumnConfigs("ADDRESS_MASTER");
+    if (typeof window !== "undefined") {
+      try {
+        const raw = localStorage.getItem("sassist_cols_ADDRESS_MASTER");
+        if (raw) {
+          const parsed = JSON.parse(raw) as ColumnConfigItem[];
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch {}
+    }
+    return defaults;
+  });
+  const orderedVisibleAddressCols = useMemo(
+    () => [...columnConfigs].filter((c) => c.visible).sort((a, b) => a.order - b.order),
+    [columnConfigs]
+  );
+  const saveAddressColumns = (next: ColumnConfigItem[]) => {
+    setColumnConfigs(next);
+    try {
+      localStorage.setItem("sassist_cols_ADDRESS_MASTER", JSON.stringify(next));
+    } catch {}
+  };
+  const resetAddressColumns = () => {
+    const defaults = getDefaultColumnConfigs("ADDRESS_MASTER");
+    setColumnConfigs(defaults);
+    try {
+      localStorage.removeItem("sassist_cols_ADDRESS_MASTER");
+    } catch {}
+  };
   // Master Views (ACTIVE is ALWAYS default on page open)
   const [activeView, setActiveView] = useState<MasterViewType>("ACTIVE");
   const [currentSort, setCurrentSort] = useState<SortConfig>({ field: "addressLine1", direction: "asc" });
@@ -569,8 +604,29 @@ export default function AddressClient({
             </button>
 
             <button
+              type="button"
+              disabled={seedingGeo}
+              onClick={async () => {
+                setSeedingGeo(true);
+                try {
+                  const res = await seedIndianGeoAddresses();
+                  alert(`Seeded ${res.inserted} Indian Zone/State/City records into Address Master.`);
+                  window.location.reload();
+                } catch (e: any) {
+                  alert("Geo seed error: " + (e?.message || e));
+                } finally {
+                  setSeedingGeo(false);
+                }
+              }}
+              className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 transition shadow-xs disabled:opacity-50"
+            >
+              <Compass className="w-3.5 h-3.5" />
+              {seedingGeo ? "Seeding..." : "Load India Zones/States"}
+            </button>
+
+            <button
               onClick={handleOpenCreate}
-              className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-md shadow-rose-600/20 transition"
+              className="flex items-center gap-1.5 px-4 py-1.5 text-xs font-semibold rounded-lg bg-rose-600 hover:bg-rose-700 text-white shadow-md shadow-rose-600/20 transition"
             >
               <Plus className="w-4 h-4" />
               Add Address
@@ -616,180 +672,149 @@ export default function AddressClient({
             onPageSizeChange: setPageSize,
           }}
           inlineFilterPanel={true}
+          extraToolbarControls={
+            <ColumnsPopover
+              columns={columnConfigs}
+              onSave={saveAddressColumns}
+              onReset={resetAddressColumns}
+            />
+          }
         />
       </div>
 
-      {/* Main Address Table */}
+      {/* Main Lean Address Table (Every field in its own standalone column; no full address/landmark/GPS) */}
       <div className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
         <div className="overflow-auto max-h-[calc(100vh-225px)]">
           <table className="w-full text-left border-collapse">
             <thead className="sticky top-0 z-20 bg-[#E9E7E1] dark:bg-[#26292E]">
               <tr className="border-b border-slate-300 dark:border-slate-600 bg-[#E9E7E1] dark:bg-[#26292E] text-[11px] font-semibold text-slate-700 dark:text-slate-200 uppercase tracking-wider">
-                <SortableTh field="addressLine1" currentSort={currentSort} onSort={setCurrentSort}>
-                  Address & Locality
-                </SortableTh>
-                <SortableTh field="city" currentSort={currentSort} onSort={setCurrentSort}>
-                  City / District
-                </SortableTh>
-                <SortableTh field="state" currentSort={currentSort} onSort={setCurrentSort}>
-                  State & PIN
-                </SortableTh>
-                <SortableTh field="territory" currentSort={currentSort} onSort={setCurrentSort}>
-                  Territory & Zone
-                </SortableTh>
-                <SortableTh field="route" currentSort={currentSort} onSort={setCurrentSort}>
-                  Route / Beat
-                </SortableTh>
-                <th className="px-4 py-3">GPS Coordinates</th>
+                {orderedVisibleAddressCols.map((col) => {
+                  if (col.key === "addressid") {
+                    return (
+                      <th
+                        key={col.key}
+                        className="sticky left-0 z-30 px-3 py-2.5 whitespace-nowrap bg-[#E9E7E1] dark:bg-[#26292E] border-r border-slate-300 dark:border-slate-600 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.12)]"
+                      >
+                        {col.displayName}
+                      </th>
+                    );
+                  }
+                  const sortableKeys = ["country", "zone", "state", "city", "district", "status", "createdAt"];
+                  if (sortableKeys.includes(col.key)) {
+                    return (
+                      <SortableTh key={col.key} field={col.key} currentSort={currentSort} onSort={setCurrentSort}>
+                        {col.displayName}
+                      </SortableTh>
+                    );
+                  }
+                  return (
+                    <th key={col.key} className="px-3 py-2.5 whitespace-nowrap bg-[#E9E7E1] dark:bg-[#26292E]">
+                      {col.displayName}
+                    </th>
+                  );
+                })}
                 <DynamicTableHeaders fields={fieldDefinitions} />
-                <SortableTh field="status" currentSort={currentSort} onSort={setCurrentSort}>
-                  Status
-                </SortableTh>
-                <SortableTh field="createdAt" currentSort={currentSort} onSort={setCurrentSort}>
-                  Created At
-                </SortableTh>
-                <th className="px-4 py-3 text-right">Actions</th>
+                <th className="px-3 py-2.5 text-right bg-[#E9E7E1] dark:bg-[#26292E]">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
-              {paginatedAddresses.map((addr) => (
-                <tr
-                  key={addr.id}
-                  className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition"
-                >
-                  {/* Address Line & Locality */}
-                  <td className="px-4 py-3 max-w-[220px]">
-                    <div
-                      onClick={() => handleOpenDetail(addr.id)}
-                      className="font-semibold text-slate-900 dark:text-slate-100 hover:text-rose-600 dark:hover:text-rose-400 cursor-pointer truncate"
-                      title={addr.addressLine1}
-                    >
-                      {addr.addressLine1}
-                    </div>
-                    {addr.addressLine2 && (
-                      <div className="text-[11px] text-slate-500 truncate" title={addr.addressLine2}>
-                        {addr.addressLine2}
+              {paginatedAddresses.map((addr, rowIdx) => {
+                const addrId = resolveMasterDisplayId(addr, MASTER_ID_PREFIX.ADDRESS, rowIdx + 1);
+                const stateGeo = INDIA_GEO_DATA.find((s) => s.name.toLowerCase() === String(addr.state || "").toLowerCase());
+                const cityGeo = stateGeo?.cities.find((c) => c.name.toLowerCase() === String(addr.city || "").toLowerCase());
+                const renderVal = (key: string) => {
+                  switch (key) {
+                    case "addressid":
+                      return (
+                        <span className="font-mono text-[11px] font-bold text-[#3B5E78] dark:text-[#76A2C4] bg-[#3B5E78]/10 dark:bg-[#76A2C4]/15 px-1.5 py-0.5 rounded">
+                          {addrId}
+                        </span>
+                      );
+                    case "country": return addr.country || "India";
+                    case "countryCode": return stateGeo?.countryCode || "IN";
+                    case "zone": return addr.zone || stateGeo?.zone || "—";
+                    case "state": return addr.state || "—";
+                    case "stateCode": return addr.stateCode || stateGeo?.code || "—";
+                    case "district": return addr.district || cityGeo?.district || "—";
+                    case "city": return addr.city || "—";
+                    case "cityCode": return addr.cityCode || cityGeo?.code || "—";
+                    case "town": return addr.townLocality || cityGeo?.town || "—";
+                    case "taluka": return addr.taluka || cityGeo?.taluka || "—";
+                    case "status":
+                      return (
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                            addr.status === "ACTIVE"
+                              ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+                              : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
+                          }`}
+                        >
+                          {addr.status === "ACTIVE" ? (
+                            <><CheckCircle2 className="w-3 h-3 text-emerald-500" /> Active</>
+                          ) : (
+                            <><XCircle className="w-3 h-3 text-slate-400" /> Inactive</>
+                          )}
+                        </span>
+                      );
+                    case "sys_id": return addr.id;
+                    case "sys_createdAt": return addr.createdAt ? new Date(addr.createdAt).toLocaleString("en-IN") : "—";
+                    case "sys_updatedAt": return addr.updatedAt ? new Date(addr.updatedAt).toLocaleString("en-IN") : "—";
+                    default: return addr[key] ?? "—";
+                  }
+                };
+                return (
+                  <tr
+                    key={addr.id}
+                    className="group hover:bg-slate-100 dark:hover:bg-slate-800/60 transition"
+                  >
+                    {orderedVisibleAddressCols.map((col) => (
+                      <td
+                        key={col.key}
+                        className={`px-3 py-2.5 whitespace-nowrap ${
+                          col.key === "addressid"
+                            ? "sticky left-0 z-10 bg-white dark:bg-slate-900 group-hover:bg-slate-100 dark:group-hover:bg-slate-800 border-r border-slate-300/80 dark:border-slate-700/80 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]"
+                            : "text-slate-800 dark:text-slate-200"
+                        }`}
+                      >
+                        {renderVal(col.key)}
+                      </td>
+                    ))}
+
+                    {/* Dynamic Custom Fields */}
+                    <DynamicTableRowCells
+                      fields={fieldDefinitions}
+                      customFields={addr.customFields}
+                    />
+
+                    {/* Actions */}
+                    <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                      <div className="flex items-center justify-end gap-1">
+                        <button
+                          onClick={() => handleOpenDetail(addr.id)}
+                          className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+                          title="View Record Details & History"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => handleOpenEdit(addr)}
+                          className="p-1.5 text-slate-400 hover:text-indigo-600 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition"
+                          title="Edit Address"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteAddress(addr.id, addr.city || addr.state)}
+                          className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 transition"
+                          title="Deactivate Address"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
                       </div>
-                    )}
-                    {addr.townLocality && (
-                      <span className="inline-block mt-0.5 text-[10px] text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/50 px-1.5 py-0.5 rounded">
-                        {addr.townLocality}
-                      </span>
-                    )}
-                  </td>
-
-                  {/* City & District */}
-                  <td className="px-4 py-3 whitespace-nowrap">
-                    <div className="font-medium text-slate-800 dark:text-slate-200">{addr.city}</div>
-                    <div className="text-[11px] text-slate-400">{addr.district || "—"}</div>
-                  </td>
-
-                  {/* State & Pincode */}
-                  <td className="px-4 py-3 whitespace-nowrap">
-                    <div className="text-slate-800 dark:text-slate-200">{addr.state}</div>
-                    <span className="inline-block font-mono font-bold text-[11px] text-slate-900 dark:text-slate-100 bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">
-                      {addr.pincode}
-                    </span>
-                  </td>
-
-                  {/* Territory & Zone */}
-                  <td className="px-4 py-3 whitespace-nowrap">
-                    <div className="text-slate-700 dark:text-slate-300 font-medium">
-                      {addr.territory || "—"}
-                    </div>
-                    {addr.zone && (
-                      <span className="text-[10px] text-slate-400">{addr.zone} Zone</span>
-                    )}
-                  </td>
-
-                  {/* Route / Beat */}
-                  <td className="px-4 py-3 whitespace-nowrap text-[11px]">
-                    {addr.route ? (
-                      <div className="font-mono text-slate-700 dark:text-slate-300">
-                        Route: {addr.route}
-                      </div>
-                    ) : (
-                      <div className="text-slate-400">—</div>
-                    )}
-                    {addr.beat && (
-                      <div className="text-slate-500 text-[10px]">Beat: {addr.beat}</div>
-                    )}
-                  </td>
-
-                  {/* GPS Coordinates */}
-                  <td className="px-4 py-3 whitespace-nowrap">
-                    {addr.lat && addr.lng ? (
-                      <a
-                        href={`https://maps.google.com/?q=${addr.lat},${addr.lng}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/50 hover:bg-rose-100 transition"
-                        title="Open in Google Maps"
-                      >
-                        <MapPin className="w-3 h-3 text-rose-500" />
-                        {Number(addr.lat).toFixed(4)}, {Number(addr.lng).toFixed(4)}
-                        <ExternalLink className="w-2.5 h-2.5 opacity-60" />
-                      </a>
-                    ) : (
-                      <span className="text-slate-400 text-[11px] font-mono">—</span>
-                    )}
-                  </td>
-
-                  {/* Dynamic Custom Fields */}
-                  <DynamicTableRowCells
-                    fields={fieldDefinitions}
-                    customFields={addr.customFields}
-                  />
-
-                  {/* Status */}
-                  <td className="px-4 py-3 whitespace-nowrap">
-                    <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                        addr.status === "ACTIVE"
-                          ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
-                          : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
-                      }`}
-                    >
-                      {addr.status === "ACTIVE" ? (
-                        <>
-                          <CheckCircle2 className="w-3 h-3 text-emerald-500" /> Active
-                        </>
-                      ) : (
-                        <>
-                          <XCircle className="w-3 h-3 text-slate-400" /> Inactive
-                        </>
-                      )}
-                    </span>
-                  </td>
-
-                  {/* Actions */}
-                  <td className="px-4 py-3 text-right whitespace-nowrap">
-                    <div className="flex items-center justify-end gap-1.5">
-                      <button
-                        onClick={() => handleOpenDetail(addr.id)}
-                        className="p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition"
-                        title="View Record Details & History"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => handleOpenEdit(addr)}
-                        className="p-1.5 text-slate-400 hover:text-indigo-600 rounded-lg hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition"
-                        title="Edit Address"
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        onClick={() => handleDeleteAddress(addr.id, addr.addressLine1)}
-                        className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/40 transition"
-                        title="Deactivate Address"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                  </tr>
+                );
+              })}
 
               {filteredAddresses.length === 0 && (
                 <tr>
@@ -807,15 +832,6 @@ export default function AddressClient({
               )}
             </tbody>
           </table>
-        </div>
-        <div className="p-2 border-t border-slate-200 dark:border-slate-800">
-          <MasterPagination
-            totalItems={filteredAddresses.length}
-            currentPage={currentPage}
-            pageSize={pageSize}
-            onPageChange={setCurrentPage}
-            onPageSizeChange={setPageSize}
-          />
         </div>
       </div>
 

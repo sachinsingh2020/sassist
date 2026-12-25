@@ -53,6 +53,8 @@ import MasterDataControls, {
   MasterPagination,
   PageSizeOption,
 } from "@/components/MasterDataControls";
+import ColumnsPopover from "@/components/ColumnsPopover";
+import { ColumnConfigItem, getDefaultColumnConfigs } from "@/lib/columnCatalog";
 
 interface ProductClientProps {
   initialProducts: any[];
@@ -65,6 +67,27 @@ export default function ProductClient({
   categories,
   fieldDefinitions = [],
 }: ProductClientProps) {
+  const [columnConfigs, setColumnConfigs] = useState<ColumnConfigItem[]>(() => {
+    const defaults = getDefaultColumnConfigs("PRODUCT_MASTER");
+    if (typeof window !== "undefined") {
+      try {
+        const raw = localStorage.getItem("sassist_cols_PRODUCT_MASTER");
+        if (raw) {
+          const parsed = JSON.parse(raw) as ColumnConfigItem[];
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch {}
+    }
+    return defaults;
+  });
+  const saveProdCols = (next: ColumnConfigItem[]) => {
+    setColumnConfigs(next);
+    try { localStorage.setItem("sassist_cols_PRODUCT_MASTER", JSON.stringify(next)); } catch {}
+  };
+  const resetProdCols = () => {
+    setColumnConfigs(getDefaultColumnConfigs("PRODUCT_MASTER"));
+    try { localStorage.removeItem("sassist_cols_PRODUCT_MASTER"); } catch {}
+  };
   const { canWrite } = useAuth();
   const writable = canWrite("products");
 
@@ -681,6 +704,9 @@ export default function ProductClient({
             onPageSizeChange: setPageSize,
           }}
           inlineFilterPanel={true}
+          extraToolbarControls={
+            <ColumnsPopover columns={columnConfigs} onSave={saveProdCols} onReset={resetProdCols} />
+          }
         />
       </div>
 
@@ -837,15 +863,6 @@ export default function ProductClient({
               )}
             </tbody>
           </table>
-        </div>
-        <div className="p-2 border-t border-slate-200">
-          <MasterPagination
-            totalItems={filteredProducts.length}
-            currentPage={currentPage}
-            pageSize={pageSize}
-            onPageChange={setCurrentPage}
-            onPageSizeChange={setPageSize}
-          />
         </div>
       </div>
 

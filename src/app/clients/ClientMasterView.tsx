@@ -55,6 +55,9 @@ import {
   DynamicTableHeaders,
   DynamicTableRowCells,
 } from "@/components/custom-fields/DynamicTableColumns";
+import ColumnsPopover from "@/components/ColumnsPopover";
+import { ColumnConfigItem, getDefaultColumnConfigs } from "@/lib/columnCatalog";
+import { resolveMasterDisplayId, MASTER_ID_PREFIX } from "@/lib/masterId";
 
 interface ClientMasterViewProps {
   initialClients: any[];
@@ -80,6 +83,36 @@ export default function ClientMasterView({
   const [clients, setClients] = useState(initialClients);
   const [stats, setStats] = useState(initialStats);
   const [searchTerm, setSearchTerm] = useState("");
+  const [columnConfigs, setColumnConfigs] = useState<ColumnConfigItem[]>(() => {
+    const defaults = getDefaultColumnConfigs("CLIENT_MASTER");
+    if (typeof window !== "undefined") {
+      try {
+        const raw = localStorage.getItem("sassist_cols_CLIENT_MASTER");
+        if (raw) {
+          const parsed = JSON.parse(raw) as ColumnConfigItem[];
+          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        }
+      } catch {}
+    }
+    return defaults;
+  });
+  const orderedVisibleClientCols = useMemo(
+    () => [...columnConfigs].filter((c) => c.visible).sort((a, b) => a.order - b.order),
+    [columnConfigs]
+  );
+  const saveClientColumns = (next: ColumnConfigItem[]) => {
+    setColumnConfigs(next);
+    try {
+      localStorage.setItem("sassist_cols_CLIENT_MASTER", JSON.stringify(next));
+    } catch {}
+  };
+  const resetClientColumns = () => {
+    const defaults = getDefaultColumnConfigs("CLIENT_MASTER");
+    setColumnConfigs(defaults);
+    try {
+      localStorage.removeItem("sassist_cols_CLIENT_MASTER");
+    } catch {}
+  };
 
   // Master Views (ACTIVE is ALWAYS default on page open)
   const [activeView, setActiveView] = useState<MasterViewType>("ACTIVE");
@@ -513,136 +546,120 @@ export default function ClientMasterView({
             onPageSizeChange: setPageSize,
           }}
           inlineFilterPanel={true}
+          extraToolbarControls={
+            <ColumnsPopover
+              columns={columnConfigs}
+              onSave={saveClientColumns}
+              onReset={resetClientColumns}
+            />
+          }
         />
       </div>
 
-      {/* Main Clients Table */}
+      {/* Main Clients Table (Every field in its own standalone column) */}
       <div className="rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xs overflow-hidden">
         <div className="overflow-auto max-h-[calc(100vh-225px)]">
           <table className="w-full text-left border-collapse">
             <thead className="sticky top-0 z-20 bg-[#E9E7E1] dark:bg-[#26292E]">
               <tr className="border-b border-slate-300 dark:border-slate-600 bg-[#E9E7E1] dark:bg-[#26292E] text-[11px] font-semibold text-slate-700 dark:text-slate-200 uppercase tracking-wider">
-                <SortableTh columnKey="businessName" label="Code & Business" currentSort={currentSort} onSort={setCurrentSort} />
-                <SortableTh columnKey="clientType" label="Type" currentSort={currentSort} onSort={setCurrentSort} />
-                <SortableTh columnKey="contactName" label="Contact & Phone" currentSort={currentSort} onSort={setCurrentSort} />
-                <th className="px-4 py-3">Associated Address</th>
-                <SortableTh columnKey="ownerId" label="Owner & Shared Team" currentSort={currentSort} onSort={setCurrentSort} />
-                <th className="px-4 py-3">Geotag (GPS)</th>
+                {orderedVisibleClientCols.map((col) => {
+                  if (col.key === "clientid") {
+                    return (
+                      <th
+                        key={col.key}
+                        className="sticky left-0 z-30 px-3 py-2.5 whitespace-nowrap bg-[#E9E7E1] dark:bg-[#26292E] border-r border-slate-300 dark:border-slate-600 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.12)]"
+                      >
+                        {col.displayName}
+                      </th>
+                    );
+                  }
+                  const sortable = ["businessName", "clientType", "contactName", "stage", "status"].includes(col.key);
+                  if (sortable) {
+                    return (
+                      <SortableTh key={col.key} columnKey={col.key} label={col.displayName} currentSort={currentSort} onSort={setCurrentSort} />
+                    );
+                  }
+                  return (
+                    <th key={col.key} className="px-3 py-2.5 whitespace-nowrap bg-[#E9E7E1] dark:bg-[#26292E]">
+                      {col.displayName}
+                    </th>
+                  );
+                })}
                 <DynamicTableHeaders fields={fieldDefinitions} />
-                <SortableTh columnKey="stage" label="Stage" currentSort={currentSort} onSort={setCurrentSort} />
-                <th className="px-4 py-3 text-right">Actions</th>
+                <th className="px-3 py-2.5 text-right bg-[#E9E7E1] dark:bg-[#26292E]">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
-              {paginatedClients.map((client) => (
+              {paginatedClients.map((client, rowIdx) => {
+                const cid = resolveMasterDisplayId(client, MASTER_ID_PREFIX.CLIENT, rowIdx + 1);
+                const renderCell = (key: string) => {
+                  switch (key) {
+                    case "clientid":
+                      return (
+                        <span className="font-mono text-[11px] font-bold text-[#3B5E78] dark:text-[#76A2C4] bg-[#3B5E78]/10 dark:bg-[#76A2C4]/15 px-1.5 py-0.5 rounded">
+                          {cid}
+                        </span>
+                      );
+                    case "clientCode":
+                      return <span className="font-mono text-[11px] font-semibold text-rose-600">{client.clientCode}</span>;
+                    case "businessName":
+                      return (
+                        <div onClick={() => handleOpenDetail(client.id)} className="font-semibold text-slate-900 dark:text-slate-100 hover:text-rose-600 cursor-pointer">
+                          {client.businessName}
+                        </div>
+                      );
+                    case "clientType":
+                      return (
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          client.clientType === "CUSTOMER" ? "bg-emerald-100 text-emerald-800" :
+                          client.clientType === "PROSPECT" ? "bg-amber-100 text-amber-800" :
+                          "bg-blue-100 text-blue-800"
+                        }`}>
+                          {client.clientType}
+                        </span>
+                      );
+                    case "contactName": return client.contactName || "—";
+                    case "phone": return <span className="font-mono">{client.phone || "—"}</span>;
+                    case "email": return client.email || "—";
+                    case "fullAddress": return client.address?.addressLine1 || "—";
+                    case "landmark": return client.address?.addressLine2 || "—";
+                    case "zone": return client.address?.zone || "—";
+                    case "state": return client.address?.state || "—";
+                    case "city": return client.address?.city || "—";
+                    case "owner": return client.owner?.name || "Unassigned";
+                    case "sharedTeam":
+                      return client.sharedWith && client.sharedWith.length > 0 ? `+${client.sharedWith.length} Shared` : "—";
+                    case "geotag":
+                      return client.lat && client.lng ? (
+                        <a href={`https://maps.google.com/?q=${client.lat},${client.lng}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] font-mono text-rose-600 hover:underline">
+                          <MapPin className="w-3 h-3" /> {Number(client.lat).toFixed(4)}, {Number(client.lng).toFixed(4)}
+                        </a>
+                      ) : "—";
+                    case "stage": return <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 dark:bg-slate-800">{client.stage}</span>;
+                    case "status": return client.status || "ACTIVE";
+                    case "sys_id": return client.id;
+                    case "sys_createdAt": return client.createdAt ? new Date(client.createdAt).toLocaleString("en-IN") : "—";
+                    case "sys_updatedAt": return client.updatedAt ? new Date(client.updatedAt).toLocaleString("en-IN") : "—";
+                    default: return client[key] ?? "—";
+                  }
+                };
+                return (
                 <tr
                   key={client.id}
-                  className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition"
+                  className="group hover:bg-slate-100 dark:hover:bg-slate-800/60 transition"
                 >
-                  {/* Code & Business Name */}
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-[11px] font-bold text-rose-600 bg-rose-50 dark:bg-rose-950 px-1.5 py-0.5 rounded">
-                        {client.clientCode}
-                      </span>
-                      <div
-                        onClick={() => handleOpenDetail(client.id)}
-                        className="font-semibold text-slate-900 dark:text-slate-100 hover:text-rose-600 cursor-pointer"
-                      >
-                        {client.businessName}
-                      </div>
-                    </div>
-                    {client.email && (
-                      <div className="text-[11px] text-slate-500 mt-0.5">{client.email}</div>
-                    )}
-                  </td>
-
-                  {/* Client Type Badge */}
-                  <td className="px-4 py-3 whitespace-nowrap">
-                    {client.clientType === "CUSTOMER" && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300">
-                        <CheckCircle2 className="w-3 h-3 text-emerald-500" /> Customer
-                      </span>
-                    )}
-                    {client.clientType === "PROSPECT" && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
-                        <TrendingUp className="w-3 h-3 text-amber-500" /> Prospect
-                      </span>
-                    )}
-                    {client.clientType === "LEAD" && (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800 dark:bg-blue-950/50 dark:text-blue-300">
-                        <Briefcase className="w-3 h-3 text-blue-500" /> Lead
-                      </span>
-                    )}
-                  </td>
-
-                  {/* Contact Person & Phone */}
-                  <td className="px-4 py-3 whitespace-nowrap">
-                    <div className="font-medium text-slate-800 dark:text-slate-200">
-                      {client.contactName}
-                    </div>
-                    <div className="text-[11px] font-mono text-slate-500 flex items-center gap-1">
-                      <Phone className="w-3 h-3" />
-                      {client.phone}
-                    </div>
-                  </td>
-
-                  {/* Associated Address */}
-                  <td className="px-4 py-3 max-w-[200px]">
-                    {client.address ? (
-                      <div>
-                        <div className="font-medium text-slate-800 dark:text-slate-200 truncate">
-                          {client.address.city}, {client.address.state}
-                        </div>
-                        <div className="text-[11px] text-slate-500 truncate" title={client.address.addressLine1}>
-                          {client.address.addressLine1} ({client.address.pincode})
-                        </div>
-                      </div>
-                    ) : (
-                      <span className="text-slate-400 italic">No Address Linked</span>
-                    )}
-                  </td>
-
-                  {/* Owner & Shared Team */}
-                  <td className="px-4 py-3 whitespace-nowrap">
-                    <div className="flex items-center gap-1.5">
-                      {client.owner ? (
-                        <span className="px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-semibold text-[11px]">
-                          {client.owner.name}
-                        </span>
-                      ) : (
-                        <span className="text-slate-400 text-[11px]">Unassigned</span>
-                      )}
-
-                      {client.sharedWith && client.sharedWith.length > 0 && (
-                        <span
-                          className="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-purple-100 text-purple-700"
-                          title={`Shared with ${client.sharedWith.length} colleague(s)`}
-                        >
-                          +{client.sharedWith.length} Shared
-                        </span>
-                      )}
-                    </div>
-                  </td>
-
-                  {/* Geotagging (GPS) */}
-                  <td className="px-4 py-3 whitespace-nowrap">
-                    {client.lat && client.lng ? (
-                      <a
-                        href={`https://maps.google.com/?q=${client.lat},${client.lng}`}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100"
-                        title="View Geotag on Google Maps"
-                      >
-                        <MapPin className="w-3 h-3 text-rose-500" />
-                        {Number(client.lat).toFixed(4)}, {Number(client.lng).toFixed(4)}
-                        <ExternalLink className="w-2.5 h-2.5 opacity-60" />
-                      </a>
-                    ) : (
-                      <span className="text-slate-400 font-mono text-[11px]">—</span>
-                    )}
-                  </td>
+                  {orderedVisibleClientCols.map((col) => (
+                    <td
+                      key={col.key}
+                      className={`px-3 py-2.5 whitespace-nowrap ${
+                        col.key === "clientid"
+                          ? "sticky left-0 z-10 bg-white dark:bg-slate-900 group-hover:bg-slate-100 dark:group-hover:bg-slate-800 border-r border-slate-300/80 dark:border-slate-700/80 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.08)]"
+                          : "text-slate-800 dark:text-slate-200"
+                      }`}
+                    >
+                      {renderCell(col.key)}
+                    </td>
+                  ))}
 
                   {/* Dynamic Custom Columns */}
                   <DynamicTableRowCells
@@ -650,16 +667,9 @@ export default function ClientMasterView({
                     customFields={client.customFields}
                   />
 
-                  {/* Stage */}
-                  <td className="px-4 py-3 whitespace-nowrap">
-                    <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                      {client.stage}
-                    </span>
-                  </td>
-
                   {/* Actions */}
-                  <td className="px-4 py-3 text-right whitespace-nowrap">
-                    <div className="flex items-center justify-end gap-1.5">
+                  <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                    <div className="flex items-center justify-end gap-1">
                       <button
                         onClick={() => handleOpenDetail(client.id)}
                         className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100"
@@ -690,7 +700,8 @@ export default function ClientMasterView({
                     </div>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
 
               {filteredClients.length === 0 && (
                 <tr>
@@ -708,15 +719,6 @@ export default function ClientMasterView({
               )}
             </tbody>
           </table>
-        </div>
-        <div className="p-2 border-t border-slate-200 dark:border-slate-800">
-          <MasterPagination
-            totalItems={filteredClients.length}
-            currentPage={currentPage}
-            pageSize={pageSize}
-            onPageChange={setCurrentPage}
-            onPageSizeChange={setPageSize}
-          />
         </div>
       </div>
 
