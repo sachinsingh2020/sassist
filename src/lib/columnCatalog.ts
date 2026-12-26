@@ -11,6 +11,7 @@ export interface ColumnConfigItem {
   visible: boolean;
   displayName: string;
   order: number;
+  required?: boolean;
 }
 
 export interface PanelColumnConfig {
@@ -138,7 +139,7 @@ export const EMPLOYEE_BASE_COLUMNS: ColumnCatalogItem[] = [
   ...SYSTEM_AUDIT_COLUMNS,
 ];
 
-export const PANEL_COLUMN_CATALOG: PanelColumnConfig[] = [
+const BASE_PANEL_COLUMN_CATALOG: PanelColumnConfig[] = [
   {
     panelKey: "EMPLOYEE_MASTER",
     label: "Employee Master (Unified View & Export)",
@@ -294,6 +295,57 @@ export const PANEL_COLUMN_CATALOG: PanelColumnConfig[] = [
   },
 ];
 
+export const PANEL_COLUMN_CATALOG: PanelColumnConfig[] = [
+  ...BASE_PANEL_COLUMN_CATALOG,
+  ...BASE_PANEL_COLUMN_CATALOG.filter((p) =>
+    [
+      "EMPLOYEE_MASTER",
+      "ADDRESS_MASTER",
+      "CLIENT_MASTER",
+      "LEAD_MASTER",
+      "PRODUCT_MASTER",
+      "SCHEME_MASTER",
+    ].includes(p.panelKey)
+  ).flatMap((p) => {
+    const idKeys = ["empid", "clientid", "leadid", "addressid", "productid", "schemeid"];
+    const editableCols = p.columns.filter(
+      (c) => !c.key.startsWith("sys_") && !idKeys.includes(c.key)
+    );
+    const idCol = p.columns.find((c) => idKeys.includes(c.key));
+    const updateCols: ColumnCatalogItem[] = [
+      ...(idCol ? [{ ...idCol, defaultVisible: true }] : []),
+      ...editableCols,
+      {
+        key: "action",
+        label: "Action (0=Active, 1=Deactivate, 2=Vacant)",
+        category: "SYSTEM",
+        defaultVisible: true,
+        description: "CRUD action code for Import Update",
+      },
+    ];
+    return [
+      {
+        panelKey: `${p.panelKey}_CREATE`,
+        label: `${p.label} — Creation Form`,
+        description: `Create form fields & Required flags for ${p.label}`,
+        columns: editableCols,
+      },
+      {
+        panelKey: `${p.panelKey}_IMPORT_ADD`,
+        label: `${p.label} — Import Add`,
+        description: `Sample CSV & validation columns for Import Add (${p.label})`,
+        columns: editableCols,
+      },
+      {
+        panelKey: `${p.panelKey}_IMPORT_UPDATE`,
+        label: `${p.label} — Import Update`,
+        description: `Sample CSV & CRUD action column for Import Update (${p.label})`,
+        columns: updateCols,
+      },
+    ];
+  }),
+];
+
 export function getDefaultColumnConfigs(
   panelKey: string,
   extraColumns: ColumnCatalogItem[] = []
@@ -351,6 +403,7 @@ export function normalizeColumnConfigs(
             visible: item.visible !== false,
             displayName: item.displayName?.trim() || cat?.label || item.key,
             order: typeof item.order === "number" ? item.order : idx + 1,
+            required: Boolean(item.required),
           });
         }
       });

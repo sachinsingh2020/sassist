@@ -168,6 +168,12 @@ export default function ColumnSettingsClient({
     );
   };
 
+  const handleToggleRequired = (colKey: string) => {
+    setColumnConfigs((prev) =>
+      prev.map((c) => (c.key === colKey ? { ...c, required: !c.required } : c))
+    );
+  };
+
   const handleDisplayNameChange = (colKey: string, displayName: string) => {
     setColumnConfigs((prev) =>
       prev.map((c) => (c.key === colKey ? { ...c, displayName } : c))
@@ -226,7 +232,7 @@ export default function ColumnSettingsClient({
     startTransition(async () => {
       try {
         const res = await upsertColumnSettingRule({
-          panelKey: activeDbPanelKey,
+          panelKey: selectedPanelKey,
           scope,
           targetKey,
           targetLabel,
@@ -340,40 +346,7 @@ export default function ColumnSettingsClient({
             </h1>
           </div>
         </div>
-        <div className="flex items-center gap-2">
-          {/* Two-part Mode Toggle: Creation (Manual / Import) vs View (Table / Report) */}
-          <div className="flex rounded-lg border border-slate-300 dark:border-slate-600 p-0.5 bg-slate-100 dark:bg-[#181A1E]">
-            <button
-              type="button"
-              onClick={() => {
-                setSettingMode("VIEW");
-                loadRuleIntoEditor(selectedPanelKey, scope, targetKey, "VIEW");
-              }}
-              className={`px-2.5 py-1 text-[11px] font-semibold rounded-md transition ${
-                settingMode === "VIEW"
-                  ? "bg-white dark:bg-[#26292E] text-[#3B5E78] dark:text-[#76A2C4] shadow-xs"
-                  : "text-slate-500 hover:text-slate-800"
-              }`}
-            >
-              View & Download
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSettingMode("CREATION");
-                loadRuleIntoEditor(selectedPanelKey, scope, targetKey, "CREATION");
-              }}
-              className={`px-2.5 py-1 text-[11px] font-semibold rounded-md transition ${
-                settingMode === "CREATION"
-                  ? "bg-white dark:bg-[#26292E] text-[#3B5E78] dark:text-[#76A2C4] shadow-xs"
-                  : "text-slate-500 hover:text-slate-800"
-              }`}
-            >
-              Panel & Import (Required)
-            </button>
-          </div>
-          <RefreshButton label="Refresh" />
-        </div>
+        <RefreshButton label="Refresh" />
       </div>
 
       {/* Auto-dismiss Toast Popup (3s) */}
@@ -605,8 +578,8 @@ export default function ColumnSettingsClient({
                       className="w-12 px-1.5 py-1 text-center font-mono text-xs rounded-lg border border-[#E9E7E1] dark:border-[#32363E] bg-[#F7F6F2] dark:bg-[#26292E] text-[#2C3036] dark:text-[#D6D9DE]"
                     />
 
-                    <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2 items-center">
-                      <div className="min-w-0">
+                    <div className="flex-1 flex flex-col sm:flex-row gap-2 items-center">
+                      <div className="min-w-0 sm:w-2/5">
                         <div className="text-xs font-semibold text-[#2C3036] dark:text-[#D6D9DE] truncate">
                           {cat?.label || col.key}
                         </div>
@@ -620,8 +593,21 @@ export default function ColumnSettingsClient({
                         value={col.displayName}
                         onChange={(e) => handleDisplayNameChange(col.key, e.target.value)}
                         placeholder="Custom Display Name..."
-                        className="w-full px-2.5 py-1 text-xs rounded-lg border border-[#E9E7E1] dark:border-[#32363E] bg-[#F7F6F2] dark:bg-[#26292E] text-[#2C3036] dark:text-[#D6D9DE]"
+                        className="flex-1 min-w-0 px-2.5 py-1 text-xs rounded-lg border border-[#E9E7E1] dark:border-[#32363E] bg-[#F7F6F2] dark:bg-[#26292E] text-[#2C3036] dark:text-[#D6D9DE]"
                       />
+
+                      <label
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap cursor-pointer shrink-0 px-1.5"
+                        title="Mark this field as Required / Mandatory"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={Boolean(col.required)}
+                          onChange={() => handleToggleRequired(col.key)}
+                          className="h-3.5 w-3.5 accent-rose-600 rounded"
+                        />
+                        Required
+                      </label>
                     </div>
                   </div>
                 );

@@ -178,7 +178,7 @@ export default function EmployeeBulkImportModal({
                   1. Import Mode (Choose First)
                 </label>
                 <span
-                  title="Action column logic (for Update mode): 1 = Deactivate / Delete, 0 = Active / Restore, blank = update selected fields only"
+                  title="CRUD action codes for Update mode: 0 = Active / Restore, 1 = Deactivate / Delete, 2 = Mark Vacant (VE<id>), blank = update fields only"
                   className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold cursor-help"
                 >
                   i
@@ -190,8 +190,45 @@ export default function EmployeeBulkImportModal({
                 className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#181A1E] text-slate-900 dark:text-slate-100 font-semibold"
               >
                 <option value="STRICT">Add (Create New Records Only)</option>
-                <option value="UPSERT">Update (Existing • Only ID required; action: 1=Deactivate, 0=Active)</option>
+                <option value="UPSERT">Update (0=Active, 1=Deactivate, 2=Vacant, blank=Update)</option>
               </select>
+              <div className="mt-1.5 flex items-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const headers = "empCode,name,email,phone,designation,department,managerId,state,city,username,password,emergencyPhone,vehicleNumber,effectiveStartDate\n";
+                    const sample = "EMP101,Amit Verma,amit@example.com,9876543210,Sales Representative,Field Sales,E11,Maharashtra,Mumbai,EMP101,Pass@123,9876500000,MH12AB1234,2026-12-26\n";
+                    const blob = new Blob([headers + sample], { type: "text/csv;charset=utf-8;" });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = "employee_import_ADD_template.csv";
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  }}
+                  className="text-[11px] font-semibold text-[#3B5E78] dark:text-[#93C5FD] hover:underline"
+                >
+                  ↓ Sample CSV (Add)
+                </button>
+                <span className="text-slate-400">|</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const headers = "empid,empCode,name,email,phone,designation,department,managerId,state,city,username,password,emergencyPhone,vehicleNumber,action\n";
+                    const sample = "E11,EMP101,Amit Verma,amit@example.com,9876543210,Sales Representative,Field Sales,E12,Maharashtra,Mumbai,EMP101,,9876500000,MH12AB1234,\nE12,EMP102,,,,,,,,,,,1\n";
+                    const blob = new Blob([headers + sample], { type: "text/csv;charset=utf-8;" });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = "employee_import_UPDATE_template.csv";
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  }}
+                  className="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 hover:underline"
+                >
+                  ↓ Sample CSV (Update + action)
+                </button>
+              </div>
             </div>
 
             <div>
@@ -249,6 +286,10 @@ export default function EmployeeBulkImportModal({
                         predicted = "DEACTIVATE (action=1)";
                         badgeCls = "bg-rose-100 text-rose-800 dark:bg-rose-950/50 dark:text-rose-300";
                         reason = "Will deactivate/delete matching record";
+                      } else if (importMode === "UPSERT" && rawAction === "2") {
+                        predicted = "VACANT (action=2)";
+                        badgeCls = "bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300";
+                        reason = "Will create VE<id> vacant placeholder & deactivate old ID";
                       } else if (importMode === "UPSERT" && rawAction === "0") {
                         predicted = "ACTIVATE (action=0)";
                         badgeCls = "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300";
