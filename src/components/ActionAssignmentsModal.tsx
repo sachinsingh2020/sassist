@@ -13,10 +13,12 @@ import {
   RefreshCw,
   CheckCircle2,
   AlertCircle,
+  History,
 } from "lucide-react";
 import {
   getAssignmentPopupData,
   shareOrTransferAssignment,
+  getEntityAuditLogs,
   type AssignmentPopupData,
 } from "@/actions/entityAssignments";
 
@@ -47,14 +49,30 @@ export default function ActionAssignmentsModal({
   const [selectedTargetId, setSelectedTargetId] = useState("");
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+  const [logTarget, setLogTarget] = useState<{ type: "BEAT" | "CLIENT" | "LEAD"; id: string; label: string } | null>(null);
+  const [logEntries, setLogEntries] = useState<any[]>([]);
+  const [logLoading, setLogLoading] = useState(false);
+
+  const openEntityLog = async (type: "BEAT" | "CLIENT" | "LEAD", id: string, label: string) => {
+    setLogTarget({ type, id, label });
+    setLogLoading(true);
+    try {
+      const rows = await getEntityAuditLogs(type, id);
+      setLogEntries(rows || []);
+    } catch {
+      setLogEntries([]);
+    } finally {
+      setLogLoading(false);
+    }
+  };
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  const loadData = async () => {
+  const loadData = async (preserveFeedback = false) => {
     setLoading(true);
-    setFeedback(null);
+    if (!preserveFeedback) setFeedback(null);
     try {
       const res = await getAssignmentPopupData({
         sourceType,
@@ -115,7 +133,7 @@ export default function ActionAssignmentsModal({
       });
       if (res.success) {
         setFeedback({ type: "ok", text: res.message });
-        await loadData();
+        await loadData(true);
       } else {
         setFeedback({ type: "err", text: res.message });
       }
@@ -156,7 +174,7 @@ export default function ActionAssignmentsModal({
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={loadData}
+              onClick={() => loadData(false)}
               disabled={loading}
               className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
               title="Refresh Counts"
@@ -301,6 +319,14 @@ export default function ActionAssignmentsModal({
                   <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
+                      onClick={() => openEntityLog("BEAT", b.id, b.name)}
+                      className="h-7 px-2 inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-semibold"
+                      title="View Change / Share / Transfer Log"
+                    >
+                      <History className="w-3 h-3" /> Log
+                    </button>
+                    <button
+                      type="button"
                       disabled={busyKey !== null || !selectedTargetId}
                       onClick={() => handleAction("BEAT", "SHARE", b.id)}
                       className="h-7 px-2 inline-flex items-center gap-1 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 text-[11px] font-semibold disabled:opacity-50"
@@ -345,6 +371,14 @@ export default function ActionAssignmentsModal({
                     </div>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => openEntityLog("CLIENT", c.id, c.businessName)}
+                      className="h-7 px-2 inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-semibold"
+                      title="View Change / Share / Transfer Log"
+                    >
+                      <History className="w-3 h-3" /> Log
+                    </button>
                     <button
                       type="button"
                       disabled={busyKey !== null || !selectedTargetId}
@@ -392,6 +426,14 @@ export default function ActionAssignmentsModal({
                 <div className="flex items-center gap-1 shrink-0">
                   <button
                     type="button"
+                    onClick={() => openEntityLog("LEAD", l.id, l.businessName)}
+                    className="h-7 px-2 inline-flex items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[11px] font-semibold"
+                    title="View Change / Share / Transfer Log"
+                  >
+                    <History className="w-3 h-3" /> Log
+                  </button>
+                  <button
+                    type="button"
                     disabled={busyKey !== null || !selectedTargetId}
                     onClick={() => handleAction("LEAD", "SHARE", l.id)}
                     className="h-7 px-2 inline-flex items-center gap-1 rounded-lg border border-indigo-300 dark:border-indigo-700 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 text-[11px] font-semibold disabled:opacity-50"
@@ -413,6 +455,58 @@ export default function ActionAssignmentsModal({
             <div className="py-10 text-center text-slate-500">No linked leads found.</div>
           )}
         </div>
+        {/* Entity Audit Log Sub-Modal */}
+        {logTarget && (
+          <div className="border-t border-slate-300 dark:border-slate-700 bg-white dark:bg-[#1E2024] p-3 max-h-56 overflow-y-auto space-y-2">
+            <div className="flex items-center justify-between">
+              <div className="font-bold text-xs flex items-center gap-1.5 text-slate-900 dark:text-slate-100">
+                <History className="w-3.5 h-3.5 text-[#3B5E78]" />
+                Audit Log: {logTarget.type} — {logTarget.label}
+              </div>
+              <button
+                type="button"
+                onClick={() => setLogTarget(null)}
+                className="text-[11px] font-semibold text-slate-500 hover:text-rose-600"
+              >
+                Close Log
+              </button>
+            </div>
+            {logLoading ? (
+              <div className="text-[11px] text-slate-500 py-3">Loading history...</div>
+            ) : logEntries.length === 0 ? (
+              <div className="text-[11px] text-slate-500 py-3">No change / share / transfer logs recorded yet.</div>
+            ) : (
+              <div className="space-y-1.5">
+                {logEntries.map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#22252B] text-[11px]"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-indigo-700 dark:text-indigo-300">
+                        {entry.action}
+                      </span>
+                      <span className="text-[10px] text-slate-500 font-mono">
+                        {new Date(entry.timestamp).toLocaleString("en-IN")}
+                      </span>
+                    </div>
+                    <div className="text-slate-700 dark:text-slate-300 mt-0.5">
+                      By: <strong>{entry.actorName}</strong> ({entry.actorEmail})
+                    </div>
+                    {entry.reason && (
+                      <div className="text-slate-600 dark:text-slate-400 mt-0.5">{entry.reason}</div>
+                    )}
+                    {entry.newValues && (
+                      <div className="text-[10px] font-mono text-slate-500 mt-0.5 break-all">
+                        {JSON.stringify(entry.newValues)}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>,
     document.body

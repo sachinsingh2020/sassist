@@ -223,7 +223,7 @@ export async function shareOrTransferAssignment(params: {
   if (params.itemType === "CLIENT") {
     const client = await prisma.client.findFirst({
       where: { id: params.itemId, cmpid },
-      select: { id: true, businessName: true, ownerId: true },
+      select: { id: true, businessName: true, ownerId: true, clientCode: true },
     });
     if (!client) return { success: false, message: "Client not found in this company." };
 
@@ -243,6 +243,21 @@ export async function shareOrTransferAssignment(params: {
           grantedBy: actor.name,
         },
       });
+      await prisma.auditLog.create({
+        data: {
+          entityType: "CLIENT",
+          entityId: client.id,
+          action: "SHARE_CLIENT",
+          actorName: actor.name,
+          actorEmail: actor.email,
+          newValues: {
+            clientCode: client.clientCode,
+            businessName: client.businessName,
+            sharedWith: `${targetEmp.name} (${targetEmp.empid || targetEmp.empCode})`,
+            cmpid,
+          },
+        },
+      });
       revalidatePath("/clients");
       revalidatePath("/employees");
       return {
@@ -259,6 +274,22 @@ export async function shareOrTransferAssignment(params: {
           where: { clientId: client.id, employeeId: params.fromEmployeeId },
         });
       }
+      await prisma.auditLog.create({
+        data: {
+          entityType: "CLIENT",
+          entityId: client.id,
+          action: "TRANSFER_CLIENT",
+          actorName: actor.name,
+          actorEmail: actor.email,
+          oldValues: { ownerId: client.ownerId },
+          newValues: {
+            clientCode: client.clientCode,
+            businessName: client.businessName,
+            newOwner: `${targetEmp.name} (${targetEmp.empid || targetEmp.empCode})`,
+            cmpid,
+          },
+        },
+      });
       revalidatePath("/clients");
       revalidatePath("/employees");
       return {
@@ -285,6 +316,21 @@ export async function shareOrTransferAssignment(params: {
       await prisma.beat.update({
         where: { id: beat.id },
         data: { assignedToId: targetEmp.userId },
+      });
+      await prisma.auditLog.create({
+        data: {
+          entityType: "BEAT",
+          entityId: beat.id,
+          action: "TRANSFER_BEAT",
+          actorName: actor.name,
+          actorEmail: actor.email,
+          newValues: {
+            beatCode: beat.code,
+            beatName: beat.name,
+            transferredTo: `${targetEmp.name} (${targetEmp.empid || targetEmp.empCode})`,
+            cmpid,
+          },
+        },
       });
       revalidatePath("/beats");
       revalidatePath("/employees");
@@ -341,6 +387,20 @@ export async function shareOrTransferAssignment(params: {
         where: { id: lead.id },
         data: { customFields: cf },
       });
+      await prisma.auditLog.create({
+        data: {
+          entityType: "LEAD",
+          entityId: lead.id,
+          action: "SHARE_LEAD",
+          actorName: actor.name,
+          actorEmail: actor.email,
+          newValues: {
+            businessName: lead.businessName,
+            sharedWith: `${targetEmp.name} (${targetEmp.empid || targetEmp.empCode})`,
+            cmpid,
+          },
+        },
+      });
       revalidatePath("/leads");
       revalidatePath("/employees");
       return {
@@ -358,6 +418,20 @@ export async function shareOrTransferAssignment(params: {
         where: { id: lead.id },
         data: { customFields: cf },
       });
+      await prisma.auditLog.create({
+        data: {
+          entityType: "LEAD",
+          entityId: lead.id,
+          action: "TRANSFER_LEAD",
+          actorName: actor.name,
+          actorEmail: actor.email,
+          newValues: {
+            businessName: lead.businessName,
+            transferredTo: `${targetEmp.name} (${targetEmp.empid || targetEmp.empCode})`,
+            cmpid,
+          },
+        },
+      });
       revalidatePath("/leads");
       revalidatePath("/employees");
       return {
@@ -368,4 +442,12 @@ export async function shareOrTransferAssignment(params: {
   }
 
   return { success: false, message: "Unsupported item type." };
+}
+
+export async function getEntityAuditLogs(entityType: "BEAT" | "CLIENT" | "LEAD", entityId: string) {
+  return await prisma.auditLog.findMany({
+    where: { entityType, entityId },
+    orderBy: { timestamp: "desc" },
+    take: 50,
+  });
 }

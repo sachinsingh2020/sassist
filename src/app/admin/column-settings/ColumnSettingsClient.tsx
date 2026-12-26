@@ -122,13 +122,19 @@ export default function ColumnSettingsClient({
     return [{ label: "All Employees (Global)", value: "GLOBAL" }];
   }, [scope, targetSearch, designations, userTargets]);
 
+  const activeDbPanelKey =
+    settingMode === "CREATION" ? `${selectedPanelKey}_CREATE_IMPORT` : selectedPanelKey;
+
   const loadRuleIntoEditor = (
     pKey: string,
     sc: "GLOBAL" | "DESIGNATION" | "USER",
-    tKey: string
+    tKey: string,
+    modeOverride?: "VIEW" | "CREATION"
   ) => {
+    const mode = modeOverride ?? settingMode;
+    const dbKey = mode === "CREATION" ? `${pKey}_CREATE_IMPORT` : pKey;
     const existing = rules.find(
-      (r) => r.panelKey === pKey && r.scope === sc && r.targetKey === tKey
+      (r) => r.panelKey === dbKey && r.scope === sc && r.targetKey === tKey
     );
     setColumnConfigs(normalizeColumnConfigs(getCatalogForPanel(pKey), existing?.visibleColumns));
   };
@@ -220,7 +226,7 @@ export default function ColumnSettingsClient({
     startTransition(async () => {
       try {
         const res = await upsertColumnSettingRule({
-          panelKey: selectedPanelKey,
+          panelKey: activeDbPanelKey,
           scope,
           targetKey,
           targetLabel,
@@ -339,7 +345,10 @@ export default function ColumnSettingsClient({
           <div className="flex rounded-lg border border-slate-300 dark:border-slate-600 p-0.5 bg-slate-100 dark:bg-[#181A1E]">
             <button
               type="button"
-              onClick={() => setSettingMode("VIEW")}
+              onClick={() => {
+                setSettingMode("VIEW");
+                loadRuleIntoEditor(selectedPanelKey, scope, targetKey, "VIEW");
+              }}
               className={`px-2.5 py-1 text-[11px] font-semibold rounded-md transition ${
                 settingMode === "VIEW"
                   ? "bg-white dark:bg-[#26292E] text-[#3B5E78] dark:text-[#76A2C4] shadow-xs"
@@ -350,7 +359,10 @@ export default function ColumnSettingsClient({
             </button>
             <button
               type="button"
-              onClick={() => setSettingMode("CREATION")}
+              onClick={() => {
+                setSettingMode("CREATION");
+                loadRuleIntoEditor(selectedPanelKey, scope, targetKey, "CREATION");
+              }}
               className={`px-2.5 py-1 text-[11px] font-semibold rounded-md transition ${
                 settingMode === "CREATION"
                   ? "bg-white dark:bg-[#26292E] text-[#3B5E78] dark:text-[#76A2C4] shadow-xs"

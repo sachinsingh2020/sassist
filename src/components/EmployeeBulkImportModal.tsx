@@ -173,8 +173,30 @@ export default function EmployeeBulkImportModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
+                  1. Import Mode (Choose First)
+                </label>
+                <span
+                  title="Action column logic (for Update mode): 1 = Deactivate / Delete, 0 = Active / Restore, blank = update selected fields only"
+                  className="inline-flex items-center justify-center h-4 w-4 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold cursor-help"
+                >
+                  i
+                </span>
+              </div>
+              <select
+                value={importMode}
+                onChange={(e) => setImportMode(e.target.value as "STRICT" | "UPSERT")}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#181A1E] text-slate-900 dark:text-slate-100 font-semibold"
+              >
+                <option value="STRICT">Add (Create New Records Only)</option>
+                <option value="UPSERT">Update (Existing • Only ID required; action: 1=Deactivate, 0=Active)</option>
+              </select>
+            </div>
+
+            <div>
               <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
-                1. Upload CSV / Excel File
+                2. Upload CSV / Excel File
               </label>
               <input
                 type="file"
@@ -182,20 +204,6 @@ export default function EmployeeBulkImportModal({
                 onChange={handleFileSelect}
                 className="w-full text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#3B5E78] file:text-white hover:file:brightness-110 border border-slate-300 dark:border-slate-600 rounded-xl p-1.5 bg-white dark:bg-[#181A1E]"
               />
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
-                2. Import Mode (Add vs Update)
-              </label>
-              <select
-                value={importMode}
-                onChange={(e) => setImportMode(e.target.value as "STRICT" | "UPSERT")}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#181A1E] text-slate-900 dark:text-slate-100 font-semibold"
-              >
-                <option value="STRICT">Add (Create New Records Only)</option>
-                <option value="UPSERT">Update (Existing Records • action 1=Delete/Deactivate, 0=Active)</option>
-              </select>
             </div>
           </div>
 

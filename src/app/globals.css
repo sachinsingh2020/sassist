@@ -3,23 +3,23 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: #F4F3EF;
+  --background: #EFECE5;
   --surface: #D0CDC4;
-  --foreground: #111317;
-  --muted: #374151;
-  --accent: #2E526E;
+  --foreground: #0D1117;
+  --muted: #1F2937;
+  --accent: #1F4563;
   --card-bg: #FFFFFF;
-  --card-border: #94A3B8;
+  --card-border: #64748B;
 }
 
 .dark {
-  --background: #14161A;
-  --surface: #1F2228;
-  --foreground: #F8FAFC;
-  --muted: #CBD5E1;
-  --accent: #8AB4D6;
-  --card-bg: #1D2026;
-  --card-border: #4B5563;
+  --background: #111318;
+  --surface: #1C1F26;
+  --foreground: #FFFFFF;
+  --muted: #E2E8F0;
+  --accent: #93C5FD;
+  --card-bg: #1B1F27;
+  --card-border: #64748B;
 }
 
 @theme inline {
@@ -35,6 +35,29 @@ body {
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
+/* Global Low-Light High-Contrast Boost */
+.text-slate-400,
+.text-slate-500 {
+  color: #334155 !important;
+}
+.dark .text-slate-400,
+.dark .text-slate-500 {
+  color: #CBD5E1 !important;
+}
+.dark .text-slate-600 {
+  color: #E2E8F0 !important;
+}
+.dark .text-slate-300 {
+  color: #F1F5F9 !important;
+}
+.border-slate-200 {
+  border-color: #94A3B8;
+}
+.dark .border-slate-700,
+.dark .border-slate-800 {
+  border-color: #475569;
+}
+
 /* High-Contrast Matte Surfaces (Dim-Light Friendly) */
 .matte-surface {
   background-color: var(--background);
@@ -48,11 +71,11 @@ body {
 }
 
 .matte-subtle {
-  background-color: #E2DFD7;
+  background-color: #DFDCD3;
   color: var(--foreground);
 }
 .dark .matte-subtle {
-  background-color: #242830;
+  background-color: #232833;
   color: var(--foreground);
 }
 
@@ -61,28 +84,25 @@ body {
   color: #FFFFFF;
 }
 .matte-accent-btn:hover {
-  filter: brightness(1.08);
+  filter: brightness(1.1);
 }
 .dark .matte-accent-btn {
   background-color: var(--accent);
-  color: #0F1115;
+  color: #0B0E14;
 }
 
 /* Crisp Scrollbar */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #64748B;
+  background: #475569;
   border-radius: 9999px;
 }
-.dark ::-webkit-scrollbar-thumb {
-  background: #64748B;
-}
 ::-webkit-scrollbar-thumb:hover {
-  background: #475569;
+  background: #334155;
 }

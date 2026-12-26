@@ -738,6 +738,10 @@ export default function EmployeeClient({
         return emp.phone || "—";
       case "email":
         return emp.email || "—";
+      case "username":
+        return emp.customFields?.username || emp.user?.email || emp.empCode || "—";
+      case "password":
+        return "••••••••";
       case "emergencyPhone":
         return emp.emergencyPhone || emp.customFields?.emergency_contact || "—";
       case "vehicleNumber":
