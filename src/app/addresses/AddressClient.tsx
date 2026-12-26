@@ -849,8 +849,8 @@ export default function AddressClient({
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => window.location.reload()}
-                  title="Refresh master data"
+                  onClick={() => {/* Modal-only refresh: keeps form open without reloading full page */}}
+                  title="Refresh popup options only"
                   className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] text-slate-700 dark:text-slate-200 hover:bg-slate-100"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />

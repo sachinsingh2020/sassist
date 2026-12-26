@@ -5,17 +5,24 @@ import { usePathname } from "next/navigation";
 import Sidebar from "./Sidebar";
 import Header from "./Header";
 import BottomNav from "./BottomNav";
+import DynamicDocumentTitle from "./DynamicDocumentTitle";
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const pathname = usePathname();
 
   if (pathname === "/login") {
-    return <div className="min-h-screen bg-[#F2F1ED] dark:bg-[#1E2024] text-[#2C3036] dark:text-[#D6D9DE]">{children}</div>;
+    return (
+      <div className="min-h-screen bg-[#F2F1ED] dark:bg-[#1E2024] text-[#2C3036] dark:text-[#D6D9DE]">
+        <DynamicDocumentTitle />
+        {children}
+      </div>
+    );
   }
 
   return (
     <div className="flex h-screen overflow-hidden bg-[#F2F1ED] dark:bg-[#1E2024] text-[#2C3036] dark:text-[#D6D9DE]">
+      <DynamicDocumentTitle />
       {/* Desktop Sidebar (hidden on small screens) */}
       <div className="hidden md:flex md:shrink-0">
         <Sidebar onClose={() => {}} />

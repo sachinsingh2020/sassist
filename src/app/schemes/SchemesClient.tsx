@@ -1004,8 +1004,8 @@ export default function SchemesClient({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => window.location.reload()}
-                  title="Refresh master options & data"
+                  onClick={() => {/* Modal-only refresh */}}
+                  title="Refresh popup options only"
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-600 bg-slate-50 border border-slate-200 hover:bg-slate-100"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />

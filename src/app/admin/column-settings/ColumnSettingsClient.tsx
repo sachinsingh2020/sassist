@@ -436,11 +436,16 @@ export default function ColumnSettingsClient({
               />
             </div>
 
-            {/* Cross-Panel Column Reuse */}
-            <div className="p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-100/70 dark:bg-[#181A1E] space-y-2">
-              <div className="text-[11px] font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
-                <Link2 className="w-3.5 h-3.5 text-[#3B5E78] dark:text-[#76A2C4]" />
-                Use Column & Live Data from Another Panel
+            {/* Cross-Panel Column Reuse (with Relation Lookup support, e.g. Reporting Head Name) */}
+            <div className="p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-[#181A1E] space-y-2">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                <div className="text-[11px] font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                  <Link2 className="w-3.5 h-3.5 text-[#3B5E78] dark:text-[#76A2C4]" />
+                  Use Column & Live Data from Another Panel
+                </div>
+                <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                  Supports live relation lookups (e.g. Owner Name & Reporting Head Name)
+                </span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
                 <select
@@ -451,7 +456,7 @@ export default function ColumnSettingsClient({
                     const firstCol = PANEL_COLUMN_CATALOG.find((p) => p.panelKey === nextP)?.columns[0]?.key || "";
                     setLinkSourceCol(firstCol);
                   }}
-                  className="px-2 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] text-slate-900 dark:text-slate-100"
+                  className="h-8 px-2 text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] text-slate-900 dark:text-slate-100"
                 >
                   {PANEL_COLUMN_CATALOG.filter((p) => p.panelKey !== selectedPanelKey).map((p) => (
                     <option key={p.panelKey} value={p.panelKey}>
@@ -462,11 +467,11 @@ export default function ColumnSettingsClient({
                 <select
                   value={linkSourceCol}
                   onChange={(e) => setLinkSourceCol(e.target.value)}
-                  className="px-2 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] text-slate-900 dark:text-slate-100"
+                  className="h-8 px-2 text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] text-slate-900 dark:text-slate-100"
                 >
                   {(PANEL_COLUMN_CATALOG.find((p) => p.panelKey === linkSourcePanel)?.columns || []).map((c) => (
                     <option key={c.key} value={c.key}>
-                      {c.label}
+                      {c.label} ({c.key})
                     </option>
                   ))}
                 </select>
@@ -475,13 +480,13 @@ export default function ColumnSettingsClient({
                   value={linkDisplayLabel}
                   onChange={(e) => setLinkDisplayLabel(e.target.value)}
                   placeholder="Display name (optional)"
-                  className="px-2 py-1.5 text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] text-slate-900 dark:text-slate-100"
+                  className="h-8 px-2 text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] text-slate-900 dark:text-slate-100"
                 />
                 <button
                   type="button"
                   disabled={isPending}
                   onClick={handleLinkCrossPanelColumn}
-                  className="inline-flex items-center justify-center gap-1 px-3 py-1.5 text-xs font-bold rounded-lg bg-[#3B5E78] dark:bg-[#76A2C4] text-white dark:text-slate-950"
+                  className="h-8 inline-flex items-center justify-center gap-1 px-3 text-xs font-bold rounded-lg bg-[#3B5E78] dark:bg-[#76A2C4] text-white dark:text-slate-950"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   Link Column

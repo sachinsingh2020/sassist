@@ -37,6 +37,8 @@ import {
   getClientById,
   checkClientDuplicate,
 } from "@/actions/client";
+import { getAddresses } from "@/actions/address";
+import { INDIA_ZONES, getStates } from "@/lib/geoData";
 import DynamicFormRenderer, {
   FieldDefinitionDTO,
 } from "@/components/custom-fields/DynamicFormRenderer";
@@ -81,20 +83,83 @@ export default function ClientMasterView({
   fieldDefinitions = [],
 }: ClientMasterViewProps) {
   const [clients, setClients] = useState(initialClients);
+  const [addressesList, setAddressesList] = useState<any[]>(addresses);
+  const [modalRefreshing, setModalRefreshing] = useState(false);
+  const [selectedCountry, setSelectedCountry] = useState("India");
+  const [selectedZone, setSelectedZone] = useState("");
+  const [selectedState, setSelectedState] = useState("");
+  const [customGeoInput, setCustomGeoInput] = useState<{ field: "country" | "zone" | "state" | null; value: string }>({ field: null, value: "" });
+  const [extraCountries, setExtraCountries] = useState<string[]>([]);
+  const [extraZones, setExtraZones] = useState<string[]>([]);
+  const [extraStates, setExtraStates] = useState<string[]>([]);
+
+  const countryOptions = useMemo(() => {
+    const s = new Set<string>(["India", ...extraCountries]);
+    addressesList.forEach((a) => {
+      if (a.country) s.add(String(a.country));
+    });
+    return Array.from(s).sort();
+  }, [addressesList, extraCountries]);
+
+  const zoneOptions = useMemo(() => {
+    const s = new Set<string>([...INDIA_ZONES, ...extraZones]);
+    addressesList.forEach((a) => {
+      if (a.zone && (!selectedCountry || !a.country || a.country === selectedCountry)) {
+        s.add(String(a.zone));
+      }
+    });
+    return Array.from(s).sort();
+  }, [addressesList, selectedCountry, extraZones]);
+
+  const stateOptions = useMemo(() => {
+    const s = new Set<string>([...getStates().map((st) => st.name), ...extraStates]);
+    addressesList.forEach((a) => {
+      if (a.state && (!selectedZone || !a.zone || a.zone === selectedZone)) {
+        s.add(String(a.state));
+      }
+    });
+    return Array.from(s).sort();
+  }, [addressesList, selectedZone, extraStates]);
+
+  const handleModalRefresh = async () => {
+    setModalRefreshing(true);
+    try {
+      const freshAddrs = await getAddresses();
+      if (Array.isArray(freshAddrs)) setAddressesList(freshAddrs);
+    } catch {
+      // ignore
+    } finally {
+      setModalRefreshing(false);
+    }
+  };
+
   const [stats, setStats] = useState(initialStats);
   const [searchTerm, setSearchTerm] = useState("");
   const [columnConfigs, setColumnConfigs] = useState<ColumnConfigItem[]>(() => {
     const defaults = getDefaultColumnConfigs("CLIENT_MASTER");
+    const customCols: ColumnConfigItem[] = (fieldDefinitions || []).map((fd, i) => ({
+      key: `cf_${fd.name}`,
+      visible: fd.showInList !== false,
+      displayName: fd.label,
+      order: defaults.length + i + 1,
+    }));
+    const mergedDefaults = [...defaults, ...customCols];
     if (typeof window !== "undefined") {
       try {
         const raw = localStorage.getItem("sassist_cols_CLIENT_MASTER");
         if (raw) {
           const parsed = JSON.parse(raw) as ColumnConfigItem[];
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            const existingKeys = new Set(parsed.map((p) => p.key));
+            return [
+              ...parsed,
+              ...customCols.filter((c) => !existingKeys.has(c.key)),
+            ];
+          }
         }
       } catch {}
     }
-    return defaults;
+    return mergedDefaults;
   });
   const orderedVisibleClientCols = useMemo(
     () => [...columnConfigs].filter((c) => c.visible).sort((a, b) => a.order - b.order),
@@ -246,7 +311,13 @@ export default function ClientMasterView({
       label: "Modified Date",
       type: "date-range",
     },
-  ], [employees]);
+    ...(fieldDefinitions || []).map((fd) => ({
+      key: `cf_${fd.name}`,
+      label: fd.label,
+      type: (fd.dataType === "DATE" ? "date-range" : "text") as "date-range" | "text",
+      placeholder: `Filter by ${fd.label}...`,
+    })),
+  ], [employees, fieldDefinitions]);
 
   // Master Sorting Configuration
   const clientSortOptions = [
@@ -736,12 +807,13 @@ export default function ClientMasterView({
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => window.location.reload()}
-                  title="Refresh master options & data"
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  onClick={handleModalRefresh}
+                  disabled={modalRefreshing}
+                  title="Refresh dropdown options inside this popup only (no full page reload)"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-60"
                 >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  Refresh
+                  <RefreshCw className={`w-3.5 h-3.5 ${modalRefreshing ? "animate-spin" : ""}`} />
+                  {modalRefreshing ? "Refreshing..." : "Refresh"}
                 </button>
                 <button
                   onClick={() => setFormModalOpen(false)}
@@ -865,6 +937,115 @@ export default function ClientMasterView({
                   />
                 </div>
 
+                {/* Country, Zone, State from Address Master + Manual Add */}
+                <div className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-2 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-950/30">
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-[11px] font-semibold">Country</label>
+                      <button
+                        type="button"
+                        onClick={() => setCustomGeoInput({ field: "country", value: "" })}
+                        className="text-[10px] font-bold text-[#3B5E78] hover:underline"
+                      >
+                        + Add
+                      </button>
+                    </div>
+                    <select
+                      value={selectedCountry}
+                      onChange={(e) => setSelectedCountry(e.target.value)}
+                      className="w-full text-xs rounded border p-1.5 bg-white dark:bg-slate-950"
+                    >
+                      {countryOptions.map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-[11px] font-semibold">Zone</label>
+                      <button
+                        type="button"
+                        onClick={() => setCustomGeoInput({ field: "zone", value: "" })}
+                        className="text-[10px] font-bold text-[#3B5E78] hover:underline"
+                      >
+                        + Add
+                      </button>
+                    </div>
+                    <select
+                      value={selectedZone}
+                      onChange={(e) => setSelectedZone(e.target.value)}
+                      className="w-full text-xs rounded border p-1.5 bg-white dark:bg-slate-950"
+                    >
+                      <option value="">-- Select Zone --</option>
+                      {zoneOptions.map((z) => (
+                        <option key={z} value={z}>{z}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-[11px] font-semibold">State</label>
+                      <button
+                        type="button"
+                        onClick={() => setCustomGeoInput({ field: "state", value: "" })}
+                        className="text-[10px] font-bold text-[#3B5E78] hover:underline"
+                      >
+                        + Add
+                      </button>
+                    </div>
+                    <select
+                      value={selectedState}
+                      onChange={(e) => setSelectedState(e.target.value)}
+                      className="w-full text-xs rounded border p-1.5 bg-white dark:bg-slate-950"
+                    >
+                      <option value="">-- Select State --</option>
+                      {stateOptions.map((st) => (
+                        <option key={st} value={st}>{st}</option>
+                      ))}
+                    </select>
+                  </div>
+                  {customGeoInput.field && (
+                    <div className="sm:col-span-3 flex items-center gap-1.5 pt-1">
+                      <input
+                        type="text"
+                        value={customGeoInput.value}
+                        onChange={(e) => setCustomGeoInput({ ...customGeoInput, value: e.target.value })}
+                        placeholder={`Enter new ${customGeoInput.field}...`}
+                        className="flex-1 text-xs rounded border p-1.5 bg-white dark:bg-slate-950"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const v = customGeoInput.value.trim();
+                          if (v) {
+                            if (customGeoInput.field === "country") {
+                              setExtraCountries((p) => Array.from(new Set([...p, v])));
+                              setSelectedCountry(v);
+                            } else if (customGeoInput.field === "zone") {
+                              setExtraZones((p) => Array.from(new Set([...p, v])));
+                              setSelectedZone(v);
+                            } else if (customGeoInput.field === "state") {
+                              setExtraStates((p) => Array.from(new Set([...p, v])));
+                              setSelectedState(v);
+                            }
+                          }
+                          setCustomGeoInput({ field: null, value: "" });
+                        }}
+                        className="px-2.5 py-1.5 rounded bg-[#3B5E78] text-white text-xs font-semibold"
+                      >
+                        Add
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCustomGeoInput({ field: null, value: "" })}
+                        className="px-2 py-1.5 rounded border text-xs"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  )}
+                </div>
+
                 {/* Relational Link to Address Master */}
                 <div className="sm:col-span-2 p-3 rounded-xl border border-indigo-100 dark:border-indigo-900/40 bg-indigo-50/30 dark:bg-indigo-950/20">
                   <label className="block text-xs font-semibold text-indigo-950 dark:text-indigo-200 mb-1">
@@ -876,9 +1057,9 @@ export default function ClientMasterView({
                     className="w-full text-xs rounded border border-indigo-200 dark:border-indigo-800 p-2 bg-white dark:bg-slate-950"
                   >
                     <option value="">-- No Address Linked --</option>
-                    {addresses.map((addr) => (
+                    {addressesList.map((addr) => (
                       <option key={addr.id} value={addr.id}>
-                        {addr.addressLine1}, {addr.city} ({addr.pincode}) — {addr.territory || addr.state}
+                        {addr.city}, {addr.state} ({addr.zone || "Zone"}) — {addr.country || "India"}
                       </option>
                     ))}
                   </select>

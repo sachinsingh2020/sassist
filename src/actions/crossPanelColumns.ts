@@ -87,12 +87,25 @@ export async function enrichRecordsWithCrossPanelData(
 
   const [addresses, employees, clients, leads, products, schemes] = await Promise.all([
     needed.has("ADDRESS") ? prisma.address.findMany() : Promise.resolve([]),
-    needed.has("EMPLOYEE") ? prisma.employee.findMany() : Promise.resolve([]),
+    needed.has("EMPLOYEE")
+      ? prisma.employee.findMany({
+          include: {
+            manager: {
+              select: { id: true, empid: true, empCode: true, name: true, designation: true, email: true, phone: true },
+            },
+          },
+        })
+      : Promise.resolve([]),
     needed.has("CLIENT") ? prisma.client.findMany() : Promise.resolve([]),
     needed.has("LEAD") ? prisma.lead.findMany() : Promise.resolve([]),
     needed.has("PRODUCT") ? prisma.product.findMany() : Promise.resolve([]),
     needed.has("SCHEME") ? prisma.scheme.findMany() : Promise.resolve([]),
   ]);
+
+  const getNestedValue = (obj: any, dotPath: string): any => {
+    if (!obj || !dotPath) return undefined;
+    return dotPath.split(".").reduce((acc, part) => (acc != null ? acc[part] : undefined), obj);
+  };
 
   const addrById = new Map(addresses.map((a) => [a.id, a]));
   const empById = new Map(employees.map((e) => [e.id, e]));
@@ -130,7 +143,7 @@ export async function enrichRecordsWithCrossPanelData(
         const empId = rec.ownerId || rec.managerId || cfOwner || (targetPanelKey === "EMPLOYEE_MASTER" ? rec.id : undefined);
         const matchedEmp = empId ? empById.get(empId) : undefined;
         if (matchedEmp) {
-          val = (matchedEmp as any)[link.sourceColumnKey] ?? "—";
+          val = getNestedValue(matchedEmp, link.sourceColumnKey) ?? "—";
         }
       } else if (src === "CLIENT") {
         const direct = rec.clientId ? clientById.get(rec.clientId) : undefined;
