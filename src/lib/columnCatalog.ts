@@ -115,7 +115,6 @@ export const EMPLOYEE_BASE_COLUMNS: ColumnCatalogItem[] = [
     description: "Relation lookup: reporting manager's designation",
   },
   { key: "directReports", label: "Direct Reports", category: "BUSINESS", defaultVisible: true },
-  { key: "territory", label: "Territory", category: "BUSINESS", defaultVisible: true },
   { key: "phone", label: "Phone Number", category: "BUSINESS", defaultVisible: false },
   { key: "email", label: "Email Address", category: "BUSINESS", defaultVisible: false },
   { key: "emergencyPhone", label: "Emergency Phone", category: "BUSINESS", defaultVisible: false },

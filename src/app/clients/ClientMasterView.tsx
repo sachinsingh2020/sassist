@@ -556,7 +556,7 @@ export default function ClientMasterView({
                 <UserCheck className="w-5 h-5" />
               </span>
               <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-                Retail / Distributor Network
+                Retail Master
               </h1>
             </div>
             <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">

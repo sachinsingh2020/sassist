@@ -22,7 +22,7 @@ import {
 import MultiSelectDropdown from "@/components/MultiSelectDropdown";
 import DateFilterPicker from "@/components/DateFilterPicker";
 
-export type MasterViewType = "ACTIVE" | "DEACTIVATED" | "RECYCLE_BIN";
+export type MasterViewType = "ACTIVE" | "VACANT" | "DEACTIVATED" | "RECYCLE_BIN";
 
 export interface SortConfig {
   field: string;
@@ -245,12 +245,18 @@ export default function MasterDataControls({
             </span>
           </span>
 
-          <span
-            className={`${badgeBase} bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300`}
+          <button
+            type="button"
+            onClick={() => onViewChange("VACANT")}
+            className={`${badgeBase} ${
+              activeView === "VACANT"
+                ? "bg-amber-600 text-white border-amber-700 shadow-xs"
+                : "bg-amber-50 dark:bg-amber-950/50 border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50"
+            }`}
           >
             <span>Vacant</span>
             <span className="font-mono font-bold">{vacantCount}</span>
-          </span>
+          </button>
 
           <button
             type="button"
@@ -1022,6 +1028,7 @@ export function filterAndSortDataset<T extends Record<string, any>>({
       r.isActive === false;
 
     if (activeView === "RECYCLE_BIN") return isDeleted;
+    if (activeView === "VACANT") return !isDeleted && String(r.status || "").toUpperCase() === "VACANT";
     if (hasExplicitStatusFilter && !isDeleted) return true;
     if (activeView === "DEACTIVATED") return !isDeleted && isDeactivated;
     return !isDeleted && !isDeactivated;

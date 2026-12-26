@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useTransition } from "react";
+import React, { useState, useMemo, useTransition, useEffect } from "react";
 import {
   Columns3,
   Save,
@@ -43,6 +43,7 @@ export default function ColumnSettingsClient({
 }: ColumnSettingsClientProps) {
   const [rules, setRules] = useState(initialRules);
   const [selectedPanelKey, setSelectedPanelKey] = useState("EMPLOYEE_MASTER");
+  const [settingMode, setSettingMode] = useState<"VIEW" | "CREATION">("VIEW");
   const [scope, setScope] = useState<"GLOBAL" | "DESIGNATION" | "USER">("GLOBAL");
   const [targetKey, setTargetKey] = useState("GLOBAL");
   const [targetSearch, setTargetSearch] = useState("");
@@ -71,6 +72,13 @@ export default function ColumnSettingsClient({
 
   const [statusMsg, setStatusMsg] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [isPending, startTransition] = useTransition();
+
+  // Auto-dismiss toast popup after 3 seconds
+  useEffect(() => {
+    if (!statusMsg) return;
+    const t = setTimeout(() => setStatusMsg(null), 3000);
+    return () => clearTimeout(t);
+  }, [statusMsg]);
 
   const availablePanels = PANEL_COLUMN_CATALOG;
 
@@ -315,7 +323,7 @@ export default function ColumnSettingsClient({
   return (
     <div className="w-full space-y-4">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#E9E7E1] dark:border-[#32363E]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-[#E9E7E1] dark:border-[#32363E]">
         <div className="flex items-center gap-2.5">
           <span className="p-2 rounded-xl bg-[#4A6B82] dark:bg-[#6E94B0] text-[#F2F1ED] dark:text-[#1E2024]">
             <Columns3 className="w-5 h-5" />
@@ -324,28 +332,51 @@ export default function ColumnSettingsClient({
             <h1 className="text-lg sm:text-xl font-bold text-[#2C3036] dark:text-[#D6D9DE]">
               Report & Panel Column Settings
             </h1>
-            <p className="text-xs text-[#6B7280] dark:text-[#868E9A]">
-              Configure visible columns, custom display names, and drag-and-drop sequence independently for Global, Designation, or User.
-            </p>
           </div>
         </div>
-        <RefreshButton label="Refresh" />
+        <div className="flex items-center gap-2">
+          {/* Two-part Mode Toggle: Creation (Manual / Import) vs View (Table / Report) */}
+          <div className="flex rounded-lg border border-slate-300 dark:border-slate-600 p-0.5 bg-slate-100 dark:bg-[#181A1E]">
+            <button
+              type="button"
+              onClick={() => setSettingMode("VIEW")}
+              className={`px-2.5 py-1 text-[11px] font-semibold rounded-md transition ${
+                settingMode === "VIEW"
+                  ? "bg-white dark:bg-[#26292E] text-[#3B5E78] dark:text-[#76A2C4] shadow-xs"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              View (Table / Report)
+            </button>
+            <button
+              type="button"
+              onClick={() => setSettingMode("CREATION")}
+              className={`px-2.5 py-1 text-[11px] font-semibold rounded-md transition ${
+                settingMode === "CREATION"
+                  ? "bg-white dark:bg-[#26292E] text-[#3B5E78] dark:text-[#76A2C4] shadow-xs"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              Creation (Manual / Import)
+            </button>
+          </div>
+          <RefreshButton label="Refresh" />
+        </div>
       </div>
 
-      {/* No Priority Order / Overwrite Behavior Notice */}
-      <div className="p-3 rounded-xl border border-[#E9E7E1] dark:border-[#32363E] bg-[#E9E7E1]/70 dark:bg-[#26292E] flex items-center gap-2 text-xs text-[#2C3036] dark:text-[#D6D9DE]">
-        <ShieldCheck className="w-4 h-4 text-[#4A6B82] dark:text-[#6E94B0] shrink-0" />
-        <span>
-          <strong>Overwrite Model (No Priority Hierarchy):</strong> Saving <strong>Global</strong> overwrites all employees; saving <strong>Designation-wise</strong> overwrites that designation; saving <strong>User-wise</strong> overwrites that user. All saved templates stay stored independently and can be re-applied anytime.
-        </span>
-      </div>
-
+      {/* Auto-dismiss Toast Popup (3s) */}
       {statusMsg && (
-        <div className="flex items-center gap-2 p-3 rounded-xl text-xs font-medium border border-[#4A6B82]/30 bg-[#E9E7E1] dark:bg-[#26292E] text-[#2C3036] dark:text-[#D6D9DE]">
+        <div
+          className={`fixed bottom-5 right-5 z-[9999] flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold shadow-2xl border animate-in fade-in slide-in-from-bottom-2 duration-150 ${
+            statusMsg.type === "success"
+              ? "bg-emerald-700 text-white border-emerald-800"
+              : "bg-rose-700 text-white border-rose-800"
+          }`}
+        >
           {statusMsg.type === "success" ? (
-            <CheckCircle2 className="w-4 h-4 text-[#4A6B82] dark:text-[#6E94B0] shrink-0" />
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
           ) : (
-            <AlertCircle className="w-4 h-4 text-[#4A6B82] dark:text-[#6E94B0] shrink-0" />
+            <AlertCircle className="w-4 h-4 shrink-0" />
           )}
           <span>{statusMsg.text}</span>
         </div>

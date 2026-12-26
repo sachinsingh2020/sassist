@@ -423,7 +423,7 @@ export default function CustomFieldsAdminPage() {
               <Sliders className="w-5 h-5" />
             </span>
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
-              Dynamic Field Builder & Metadata Admin
+              Dynamic Field Builder
             </h1>
           </div>
           <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
@@ -704,7 +704,7 @@ export default function CustomFieldsAdminPage() {
             </h2>
           </div>
           <span className="text-[11px] text-slate-500">
-            Enable/Disable or Edit label for core system fields
+            All System & Manual fields in one place
           </span>
         </div>
 
@@ -714,17 +714,16 @@ export default function CustomFieldsAdminPage() {
               <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 text-[11px] font-semibold text-slate-500 uppercase">
                 <th className="px-4 py-2.5">Field Key</th>
                 <th className="px-4 py-2.5">Display Label</th>
+                <th className="px-4 py-2.5">Source</th>
                 <th className="px-4 py-2.5">Category</th>
-                <th className="px-4 py-2.5">Status</th>
                 <th className="px-4 py-2.5 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
               {systemFieldsForModule.map((col) => {
-                const isDisabled = Boolean(disabledSystemKeys[col.key]);
                 const effectiveLabel = systemLabelOverrides[col.key] || col.label;
                 return (
-                  <tr key={col.key} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
+                  <tr key={`sys-${col.key}`} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
                     <td className="px-4 py-2 font-mono text-[11px] text-indigo-600 dark:text-indigo-400">
                       {col.key}
                     </td>
@@ -747,7 +746,7 @@ export default function CustomFieldsAdminPage() {
                                 moduleKey: selectedModule,
                                 fieldKey: col.key,
                                 label: nextLabel,
-                                enabled: !isDisabled,
+                                enabled: true,
                                 category: col.category,
                               });
                             }}
@@ -761,32 +760,14 @@ export default function CustomFieldsAdminPage() {
                       )}
                     </td>
                     <td className="px-4 py-2">
-                      <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold">
-                        {col.category}
+                      <span className="px-2 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-semibold">
+                        System
                       </span>
                     </td>
                     <td className="px-4 py-2">
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          const nextDisabled = !isDisabled;
-                          setDisabledSystemKeys((prev) => ({ ...prev, [col.key]: nextDisabled }));
-                          await saveSystemFieldSetting({
-                            moduleKey: selectedModule,
-                            fieldKey: col.key,
-                            label: effectiveLabel,
-                            enabled: !nextDisabled,
-                            category: col.category,
-                          });
-                        }}
-                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold transition ${
-                          !isDisabled
-                            ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
-                            : "bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
-                        }`}
-                      >
-                        {!isDisabled ? "Enabled" : "Disabled"}
-                      </button>
+                      <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold">
+                        {col.category}
+                      </span>
                     </td>
                     <td className="px-4 py-2 text-right">
                       <button
@@ -796,7 +777,7 @@ export default function CustomFieldsAdminPage() {
                           setEditingSystemLabel(effectiveLabel);
                         }}
                         className="p-1 text-slate-500 hover:text-indigo-600 rounded"
-                        title="Edit System Field Label"
+                        title="Edit Field Label"
                       >
                         <Edit2 className="w-3.5 h-3.5" />
                       </button>
@@ -804,6 +785,36 @@ export default function CustomFieldsAdminPage() {
                   </tr>
                 );
               })}
+              {filteredFields.map((f) => (
+                <tr key={`manual-${f.id}`} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
+                  <td className="px-4 py-2 font-mono text-[11px] text-rose-600 dark:text-rose-400">
+                    {f.name}
+                  </td>
+                  <td className="px-4 py-2 font-semibold text-slate-900 dark:text-slate-100">
+                    {f.label}
+                  </td>
+                  <td className="px-4 py-2">
+                    <span className="px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-semibold">
+                      Manual
+                    </span>
+                  </td>
+                  <td className="px-4 py-2">
+                    <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold">
+                      {f.dataType}
+                    </span>
+                  </td>
+                  <td className="px-4 py-2 text-right">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEdit(f)}
+                      className="p-1 text-slate-500 hover:text-indigo-600 rounded"
+                      title="Edit Manual Field"
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                    </button>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>

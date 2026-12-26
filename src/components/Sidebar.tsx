@@ -65,7 +65,7 @@ const NAV_FOLDERS: NavFolder[] = [
     items: [
       { name: "Field Rep Mode (GPS)", href: "/field", icon: Navigation, highlight: true },
       { name: "Employee Master", href: "/employees", icon: Users, moduleKey: "employees" },
-      { name: "Retail / Distributor Network", href: "/clients", icon: Store, moduleKey: "clients" },
+      { name: "Retail Master", href: "/clients", icon: Store, moduleKey: "clients" },
       { name: "Lead Master", href: "/leads", icon: UserCheck, moduleKey: "clients" },
       { name: "Address Master", href: "/addresses", icon: Building2 },
       { name: "Product Catalog Master", href: "/products", icon: Package, moduleKey: "products" },

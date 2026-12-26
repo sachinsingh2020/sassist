@@ -7,7 +7,7 @@ const ROUTE_TITLES: Record<string, string> = {
   "/": "Executive Dashboard",
   "/field": "Field Rep Mode (GPS)",
   "/employees": "Employee Master",
-  "/clients": "Retail / Distributor Network",
+  "/clients": "Retail Master",
   "/leads": "Lead Master & Pipeline",
   "/addresses": "Address Master",
   "/products": "Product Catalog Master",

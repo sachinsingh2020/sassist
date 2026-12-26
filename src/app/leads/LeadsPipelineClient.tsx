@@ -270,7 +270,7 @@ export default function LeadsPipelineClient({ initialData }: LeadsPipelineClient
               Lead Master &amp; Pipeline
             </h1>
             <p className="text-xs text-slate-500 mt-1">
-              Recruit, qualify, and convert prospective stockists, distributors, and retail counters into the Retail / Distributor Network.
+              Recruit, qualify, and convert prospective stockists, distributors, and retail counters into the Retail Master.
             </p>
           </div>
 

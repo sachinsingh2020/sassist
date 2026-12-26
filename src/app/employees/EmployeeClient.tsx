@@ -46,6 +46,7 @@ import {
   updateEmployee,
   markPositionVacant,
   occupyVacantPosition,
+  occupyVacantWithExistingEmployee,
   createDelegatedAccess,
   revokeDelegatedAccess,
   getEmployeeById,
@@ -62,6 +63,7 @@ import {
   getDefaultColumnConfigs,
 } from "@/lib/columnCatalog";
 import MasterSelectWithAdd, { MasterOptionItem } from "@/components/MasterSelectWithAdd";
+import SearchableSelect from "@/components/SearchableSelect";
 import type { MasterRightsDTO } from "@/actions/masterRights";
 import ExportButton from "@/components/ExportButton";
 import RefreshButton from "@/components/RefreshButton";
@@ -420,6 +422,8 @@ export default function EmployeeClient({
   const [vacantTarget, setVacantTarget] = useState<any | null>(null);
   const [occupyModalOpen, setOccupyModalOpen] = useState(false);
   const [occupyTarget, setOccupyTarget] = useState<any | null>(null);
+  const [occupySelectedEmpId, setOccupySelectedEmpId] = useState("");
+  const [occupySubmitting, setOccupySubmitting] = useState(false);
   const [replacementForm, setReplacementForm] = useState({
     empCode: "",
     name: "",
@@ -1644,35 +1648,34 @@ export default function EmployeeClient({
                   }
                   if (cfg.fieldKey === "managerId") {
                     return (
-                      <div key={cfg.fieldKey} className="sm:col-span-2 p-3 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-[#181A1E]">
+                      <div key={cfg.fieldKey} className="sm:col-span-2 p-2.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-[#181A1E]">
                         <label className="block text-xs font-semibold text-slate-800 dark:text-slate-200 mb-1">
-                          {cfg.label} {isReq && <span className="text-rose-600">*</span>}
+                          {cfg.label} <span className="text-rose-600">*</span>
                         </label>
-                        <select
-                          required={isReq}
+                        <SearchableSelect
+                          required
                           value={formState.managerId}
-                          onChange={(e) => setFormState({ ...formState, managerId: e.target.value })}
-                          className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] text-slate-900 dark:text-slate-100 p-2"
-                        >
-                          <option value="">-- No Manager (Top Level Executive) --</option>
-                          {employees
-                            .filter((e) => e.id !== editingEmployee?.id)
-                            .map((e) => (
-                              <option key={e.id} value={e.id}>
-                                {e.name} ({e.empCode}) — {e.designation}
-                              </option>
-                            ))}
-                        </select>
+                          onChange={(val) => setFormState({ ...formState, managerId: val })}
+                          placeholder="Select Reporting Manager..."
+                          searchPlaceholder="Search manager by name, ID, designation..."
+                          options={employees
+                            .filter((e) => e.id !== editingEmployee?.id && e.status !== "VACANT")
+                            .map((e) => ({
+                              value: e.id,
+                              label: `${e.name} (${e.empid || e.empCode})`,
+                              sublabel: e.designation,
+                            }))}
+                        />
                       </div>
                     );
                   }
                   if (cfg.fieldKey === "territoryName") {
                     return (
-                      <div key={cfg.fieldKey} className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-3 gap-2 p-2.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-[#181A1E]">
+                      <div key={cfg.fieldKey} className="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-2 p-2.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-[#181A1E]">
                         <div>
                           <div className="flex items-center justify-between mb-1">
                             <label className="block text-[11px] font-semibold text-slate-800 dark:text-slate-200">
-                              State (from Address Master)
+                              State <span className="text-rose-600">*</span>
                             </label>
                             {masterRights?.canAddAddress && (
                               <button
@@ -1736,11 +1739,12 @@ export default function EmployeeClient({
                             </div>
                           )}
                           <select
+                            required
                             value={formState.state}
                             onChange={(e) =>
                               setFormState({ ...formState, state: e.target.value, city: "", town: "" })
                             }
-                            className="w-full text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] p-2"
+                            className="w-full h-8 text-xs rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#22252B] px-2"
                           >
                             <option value="">-- Select State --</option>
                             {geoOptions.states.map((st) => (
@@ -1752,9 +1756,10 @@ export default function EmployeeClient({
                         </div>
                         <div>
                           <label className="block text-[11px] font-semibold text-slate-800 dark:text-slate-200 mb-1">
-                            City (from Address Master)
+                            City <span className="text-rose-600">*</span>
                           </label>
                           <select
+                            required
                             value={formState.city}
                             onChange={(e) =>
                               setFormState({
@@ -1945,107 +1950,76 @@ export default function EmployeeClient({
         </div>
       )}
 
-      {/* OCCUPY VACANT POSITION MODAL */}
+      {/* OCCUPY VACANT POSITION MODAL (Select Existing Employee or Restore Original) */}
       {occupyModalOpen && occupyTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-4 shadow-2xl">
+          <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-2xl">
             <div className="flex items-center gap-2 text-emerald-600">
-              <UserPlus className="w-6 h-6" />
+              <UserPlus className="w-5 h-5" />
               <h3 className="text-base font-bold text-slate-900 dark:text-slate-100">
-                Occupy Vacant Position: {occupyTarget.designation}
+                Occupy Vacant Position: {occupyTarget.empid || occupyTarget.empCode}
               </h3>
             </div>
             <p className="text-xs text-slate-500">
-              Assign an authorized replacement employee to take over this vacancy.
+              Select an existing employee to occupy <strong>{occupyTarget.name}</strong> (or restore the original deactivated employee).
             </p>
 
-            <form onSubmit={handleConfirmOccupy} className="space-y-3">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!occupySelectedEmpId) {
+                  alert("Please select an employee.");
+                  return;
+                }
+                setOccupySubmitting(true);
+                try {
+                  await occupyVacantWithExistingEmployee(occupyTarget.id, occupySelectedEmpId);
+                  setOccupyModalOpen(false);
+                  setOccupySelectedEmpId("");
+                  router.refresh();
+                  window.location.reload();
+                } catch (err: any) {
+                  alert(err?.message || "Failed to occupy vacant position.");
+                } finally {
+                  setOccupySubmitting(false);
+                }
+              }}
+              className="space-y-3"
+            >
               <div>
-                <label className="block text-xs font-semibold mb-1">New Employee Code</label>
-                <input
-                  type="text"
+                <label className="block text-xs font-semibold mb-1">
+                  Select Employee (Searchable) <span className="text-rose-600">*</span>
+                </label>
+                <SearchableSelect
                   required
-                  value={replacementForm.empCode}
-                  onChange={(e) =>
-                    setReplacementForm({ ...replacementForm, empCode: e.target.value })
-                  }
-                  className="w-full text-xs rounded border p-2 bg-white dark:bg-slate-950"
+                  value={occupySelectedEmpId}
+                  onChange={setOccupySelectedEmpId}
+                  placeholder="Choose employee to occupy this seat..."
+                  searchPlaceholder="Search by name, empid, designation..."
+                  options={employees
+                    .filter((emp) => emp.id !== occupyTarget.id && emp.status !== "VACANT")
+                    .map((emp) => ({
+                      value: emp.id,
+                      label: `${emp.name} (${emp.empid || emp.empCode})`,
+                      sublabel: `${emp.designation} • ${emp.status}`,
+                    }))}
                 />
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold mb-1">Replacement Employee Name</label>
-                <input
-                  type="text"
-                  required
-                  value={replacementForm.name}
-                  placeholder="e.g. Vikram Singhal"
-                  onChange={(e) =>
-                    setReplacementForm({ ...replacementForm, name: e.target.value })
-                  }
-                  className="w-full text-xs rounded border p-2 bg-white dark:bg-slate-950"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Email</label>
-                  <input
-                    type="email"
-                    required
-                    value={replacementForm.email}
-                    placeholder="vikram@sassist.com"
-                    onChange={(e) =>
-                      setReplacementForm({ ...replacementForm, email: e.target.value })
-                    }
-                    className="w-full text-xs rounded border p-2 bg-white dark:bg-slate-950"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold mb-1">Phone</label>
-                  <input
-                    type="tel"
-                    required
-                    value={replacementForm.phone}
-                    placeholder="+91 98111 22233"
-                    onChange={(e) =>
-                      setReplacementForm({ ...replacementForm, phone: e.target.value })
-                    }
-                    className="w-full text-xs rounded border p-2 bg-white dark:bg-slate-950"
-                  />
-                </div>
-              </div>
-
-              <label className="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={replacementForm.reassignDirectReports}
-                  onChange={(e) =>
-                    setReplacementForm({
-                      ...replacementForm,
-                      reassignDirectReports: e.target.checked,
-                    })
-                  }
-                  className="h-4 w-4 rounded text-rose-600"
-                />
-                <span className="text-xs text-slate-700 dark:text-slate-300">
-                  Automatically reassign direct reporting line to this new employee
-                </span>
-              </label>
-
-              <div className="flex justify-end gap-3 pt-3">
+              <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setOccupyModalOpen(false)}
-                  className="px-4 py-2 text-xs font-semibold rounded-lg border"
+                  className="px-4 py-1.5 text-xs font-semibold rounded-lg border"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white"
+                  disabled={occupySubmitting}
+                  className="px-4 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white disabled:opacity-50"
                 >
-                  Assign Replacement
+                  {occupySubmitting ? "Assigning..." : "Occupy / Replace"}
                 </button>
               </div>
             </form>

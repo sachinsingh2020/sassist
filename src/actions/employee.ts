@@ -584,16 +584,98 @@ export async function markPositionVacant(employeeId: string, reason: string) {
   });
 
   if (!existing) throw new Error("Employee record not found.");
+  if (existing.status === "VACANT") {
+    throw new Error("This record is already a Vacant dummy position.");
+  }
 
-  const updated = await prisma.employee.update({
+  const oldEmpIdRaw = existing.empid || `E${existing.cmpid}${existing.empSeq || 1}`;
+  const cleanOldEmpId = oldEmpIdRaw.replace(/-/g, "");
+  const vacantEmpId = cleanOldEmpId.startsWith("V") ? cleanOldEmpId : `V${cleanOldEmpId}`;
+  const vacantName = existing.name.startsWith("Vacant ") ? existing.name : `Vacant ${existing.name}`;
+
+  // 1. Deactivate the original employee (old ID goes to Deactivated)
+  await prisma.employee.update({
     where: { id: employeeId },
     data: {
-      status: "VACANT",
-      vacantPositionTitle: existing.designation,
+      status: "INACTIVE",
       vacatedAt: new Date(),
       modifiedBy: actor.loginId,
       modifiedName: actor.name,
     },
+  });
+
+  // 2. Create or reactivate dummy Vacant placeholder ID (V + old empid, e.g. VE11)
+  const existingVacant = await prisma.employee.findFirst({
+    where: { cmpid: existing.cmpid, empid: vacantEmpId },
+  });
+
+  const existingCf = (existing.customFields && typeof existing.customFields === "object"
+    ? existing.customFields
+    : {}) as Record<string, any>;
+
+  const vacantEmp = existingVacant
+    ? await prisma.employee.update({
+        where: { id: existingVacant.id },
+        data: {
+          name: vacantName,
+          status: "VACANT",
+          managerId: existing.managerId,
+          vacantPositionTitle: existing.designation,
+          vacatedAt: new Date(),
+          modifiedBy: actor.loginId,
+          modifiedName: actor.name,
+          customFields: {
+            ...existingCf,
+            isVacantPlaceholder: true,
+            originalEmployeeId: existing.id,
+            originalEmpId: cleanOldEmpId,
+            originalName: existing.name,
+          },
+        },
+      })
+    : await prisma.employee.create({
+        data: {
+          cmpid: existing.cmpid,
+          empid: vacantEmpId,
+          empCode: `V${existing.empCode}`.slice(0, 40),
+          name: vacantName,
+          email: `vacant.${cleanOldEmpId.toLowerCase()}.${Date.now()}@placeholder.local`,
+          phone: existing.phone,
+          designation: existing.designation,
+          department: existing.department,
+          state: existing.state,
+          city: existing.city,
+          town: existing.town,
+          addressId: existing.addressId,
+          status: "VACANT",
+          vacantPositionTitle: existing.designation,
+          vacatedAt: new Date(),
+          managerId: existing.managerId,
+          permissions: existing.permissions as any,
+          createdBy: actor.loginId,
+          createdByName: actor.name,
+          modifiedBy: actor.loginId,
+          modifiedName: actor.name,
+          customFields: {
+            ...existingCf,
+            isVacantPlaceholder: true,
+            originalEmployeeId: existing.id,
+            originalEmpId: cleanOldEmpId,
+            originalName: existing.name,
+          },
+        },
+      });
+
+  // 3. Move direct reports & client ownership to the Vacant placeholder to preserve all data & rights
+  if (existing.directReports.length > 0) {
+    await prisma.employee.updateMany({
+      where: { managerId: existing.id },
+      data: { managerId: vacantEmp.id },
+    });
+  }
+  await prisma.client.updateMany({
+    where: { cmpid: existing.cmpid, ownerId: existing.id },
+    data: { ownerId: vacantEmp.id },
   });
 
   await recordAuditLog({
@@ -603,12 +685,76 @@ export async function markPositionVacant(employeeId: string, reason: string) {
     actorEmail: actor.email,
     actorName: actor.name,
     oldValues: existing,
-    newValues: updated,
-    reason: `Position '${existing.designation}' marked as VACANT. Reason: ${reason}. ${existing.directReports.length} direct reports preserved.`,
+    newValues: vacantEmp,
+    reason: `Old ID ${cleanOldEmpId} moved to INACTIVE; dummy vacant ID ${vacantEmpId} (${vacantName}) created. Reason: ${reason}.`,
   });
 
   revalidatePath("/employees");
-  return { success: true, employee: updated };
+  return { success: true, employee: vacantEmp, deactivatedId: existing.id };
+}
+
+/**
+ * Occupies a vacant dummy position (V<oldId>) with an EXISTING employee selected from dropdown
+ * (can also restore the original employee). Transfers direct reports & client ownership back.
+ */
+export async function occupyVacantWithExistingEmployee(
+  vacantPositionEmployeeId: string,
+  targetEmployeeId: string
+) {
+  const actor = await getCurrentActor();
+  const [vacantEmp, targetEmp] = await Promise.all([
+    prisma.employee.findUnique({
+      where: { id: vacantPositionEmployeeId },
+      include: { directReports: true },
+    }),
+    prisma.employee.findUnique({
+      where: { id: targetEmployeeId },
+    }),
+  ]);
+
+  if (!vacantEmp || vacantEmp.status !== "VACANT") {
+    throw new Error("Specified record is not a vacant position.");
+  }
+  if (!targetEmp) {
+    throw new Error("Selected employee not found.");
+  }
+
+  // Reactivate target employee (if it was deactivated / original ID) & inherit vacant hierarchy
+  const updatedTarget = await prisma.employee.update({
+    where: { id: targetEmp.id },
+    data: {
+      status: "ACTIVE",
+      managerId: vacantEmp.managerId ?? targetEmp.managerId,
+      modifiedBy: actor.loginId,
+      modifiedName: actor.name,
+    },
+  });
+
+  // Transfer direct reports & client ownership from vacant dummy ID to selected employee
+  await prisma.employee.updateMany({
+    where: { managerId: vacantEmp.id },
+    data: { managerId: targetEmp.id },
+  });
+  await prisma.client.updateMany({
+    where: { cmpid: vacantEmp.cmpid, ownerId: vacantEmp.id },
+    data: { ownerId: targetEmp.id },
+  });
+
+  // Remove the temporary vacant dummy record now that it has been occupied
+  await prisma.employee.delete({ where: { id: vacantEmp.id } });
+
+  await recordAuditLog({
+    entityType: "EMPLOYEE",
+    entityId: updatedTarget.id,
+    action: "OCCUPY_VACANT_POSITION",
+    actorEmail: actor.email,
+    actorName: actor.name,
+    newValues: updatedTarget,
+    reason: `Vacant ID ${vacantEmp.empid || vacantEmp.empCode} occupied by ${updatedTarget.name} (${updatedTarget.empid || updatedTarget.empCode}).`,
+  });
+
+  revalidatePath("/employees");
+  return { success: true, employee: updatedTarget };
 }
 
 /**
@@ -752,6 +898,18 @@ export async function toggleEmployeeStatus(
   });
 
   if (!existing) throw new Error("Employee not found.");
+
+  // Block deactivating Vacant dummy IDs — they can only be occupied/replaced or restored
+  if (existing.status === "VACANT" && (newStatus === "INACTIVE")) {
+    throw new Error(
+      "Vacant dummy position IDs cannot be deactivated. Use Occupy to replace it with another employee or restore the original employee."
+    );
+  }
+
+  // Intercept switching to VACANT to execute proper dummy VE<id> logic
+  if (newStatus === "VACANT" && existing.status !== "VACANT") {
+    return await markPositionVacant(employeeId, reason || "Position marked vacant");
+  }
 
   const updateData: any = {
     status: newStatus,
