@@ -48,7 +48,6 @@ export default function PicklistClient({ initialOptions }: PicklistClientProps) 
     { id: "DESIGNATION", label: "Designations", icon: Shield },
     { id: "DEPARTMENT", label: "Departments", icon: Building },
     { id: "OUTLET_TYPE", label: "Outlet Types", icon: Tag },
-    { id: "TERRITORY_ZONE", label: "Territory Zones", icon: MapPin },
   ];
 
   const filteredOptions = options.filter((opt) => {
@@ -318,7 +317,6 @@ export default function PicklistClient({ initialOptions }: PicklistClientProps) 
                   <option value="DESIGNATION">DESIGNATION (Employee Titles)</option>
                   <option value="DEPARTMENT">DEPARTMENT (Organizational Units)</option>
                   <option value="OUTLET_TYPE">OUTLET_TYPE (Retail Outlets)</option>
-                  <option value="TERRITORY_ZONE">TERRITORY_ZONE (Geographical Zones)</option>
                 </select>
               </div>
 

@@ -423,6 +423,7 @@ export default function EmployeeClient({
   const [occupyModalOpen, setOccupyModalOpen] = useState(false);
   const [occupyTarget, setOccupyTarget] = useState<any | null>(null);
   const [occupySelectedEmpId, setOccupySelectedEmpId] = useState("");
+  const [occupyMode, setOccupyMode] = useState<"TEAM_ONLY" | "CHANGE_RH">("TEAM_ONLY");
   const [occupySubmitting, setOccupySubmitting] = useState(false);
   const [replacementForm, setReplacementForm] = useState({
     empCode: "",
@@ -659,17 +660,9 @@ export default function EmployeeClient({
   ) => {
     try {
       const res = await toggleEmployeeStatus(employeeId, newStatus);
-      if (res.success && res.employee) {
-        setEmployees((prev) =>
-          prev.map((e) => (e.id === employeeId ? { ...e, status: newStatus } : e))
-        );
-        setStats((prev) => {
-          const next = { ...prev };
-          if (newStatus === "ACTIVE") next.active++;
-          if (newStatus === "VACANT") next.vacant++;
-          if (newStatus === "ON_LEAVE") next.onLeave++;
-          return next;
-        });
+      if (res.success) {
+        router.refresh();
+        window.location.reload();
       }
     } catch (err: any) {
       alert("Error updating status: " + err.message);
@@ -1973,9 +1966,14 @@ export default function EmployeeClient({
                 }
                 setOccupySubmitting(true);
                 try {
-                  await occupyVacantWithExistingEmployee(occupyTarget.id, occupySelectedEmpId);
+                  await occupyVacantWithExistingEmployee(
+                    occupyTarget.id,
+                    occupySelectedEmpId,
+                    occupyMode === "CHANGE_RH"
+                  );
                   setOccupyModalOpen(false);
                   setOccupySelectedEmpId("");
+                  setOccupyMode("TEAM_ONLY");
                   router.refresh();
                   window.location.reload();
                 } catch (err: any) {
@@ -2005,6 +2003,53 @@ export default function EmployeeClient({
                     }))}
                 />
               </div>
+
+              {/* Reporting Head Conflict Warning & Choice */}
+              {(() => {
+                const selectedEmp = employees.find((x) => x.id === occupySelectedEmpId);
+                const vacantRh = employees.find((x) => x.id === occupyTarget.managerId);
+                const rhIsVacant = vacantRh?.status === "VACANT";
+                const rhMismatch =
+                  selectedEmp &&
+                  occupyTarget.managerId &&
+                  selectedEmp.managerId !== occupyTarget.managerId;
+
+                if (!rhMismatch) return null;
+                return (
+                  <div className="p-3 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/40 space-y-2 text-xs">
+                    <div className="flex items-start gap-2 text-amber-800 dark:text-amber-200 font-semibold">
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-600" />
+                      <span>
+                        Reporting Head differs! ({selectedEmp.name} reports to{" "}
+                        {selectedEmp.manager?.name || "None"}, vacant seat reports to{" "}
+                        {vacantRh?.name || "None"})
+                      </span>
+                    </div>
+                    <div className="space-y-1.5 pl-6">
+                      <label className="flex items-center gap-2 cursor-pointer text-slate-800 dark:text-slate-200">
+                        <input
+                          type="radio"
+                          name="occupyMode"
+                          checked={occupyMode === "TEAM_ONLY" || rhIsVacant}
+                          onChange={() => setOccupyMode("TEAM_ONLY")}
+                        />
+                        <span>Assign team &amp; data only (keep current Reporting Head)</span>
+                      </label>
+                      {!rhIsVacant && (
+                        <label className="flex items-center gap-2 cursor-pointer text-slate-800 dark:text-slate-200">
+                          <input
+                            type="radio"
+                            name="occupyMode"
+                            checked={occupyMode === "CHANGE_RH"}
+                            onChange={() => setOccupyMode("CHANGE_RH")}
+                          />
+                          <span>Change current Reporting Head to {vacantRh?.name || "Vacant seat RH"}</span>
+                        </label>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
 
               <div className="flex justify-end gap-2 pt-2">
                 <button

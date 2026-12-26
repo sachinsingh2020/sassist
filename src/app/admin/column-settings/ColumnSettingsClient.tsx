@@ -346,7 +346,7 @@ export default function ColumnSettingsClient({
                   : "text-slate-500 hover:text-slate-800"
               }`}
             >
-              View (Table / Report)
+              View & Download
             </button>
             <button
               type="button"
@@ -357,7 +357,7 @@ export default function ColumnSettingsClient({
                   : "text-slate-500 hover:text-slate-800"
               }`}
             >
-              Creation (Manual / Import)
+              Panel & Import (Required)
             </button>
           </div>
           <RefreshButton label="Refresh" />

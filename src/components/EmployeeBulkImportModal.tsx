@@ -186,15 +186,15 @@ export default function EmployeeBulkImportModal({
 
             <div>
               <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300 mb-1">
-                2. Duplicate Handling Mode
+                2. Import Mode (Add vs Update)
               </label>
               <select
                 value={importMode}
                 onChange={(e) => setImportMode(e.target.value as "STRICT" | "UPSERT")}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#181A1E] text-slate-900 dark:text-slate-100"
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#181A1E] text-slate-900 dark:text-slate-100 font-semibold"
               >
-                <option value="STRICT">Strict: Reject Duplicates (Recommended)</option>
-                <option value="UPSERT">Update / Overwrite Existing Records</option>
+                <option value="STRICT">Add (Create New Records Only)</option>
+                <option value="UPSERT">Update (Existing Records • action 1=Delete/Deactivate, 0=Active)</option>
               </select>
             </div>
           </div>
@@ -202,6 +202,72 @@ export default function EmployeeBulkImportModal({
           {parseError && (
             <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-200 font-medium">
               {parseError}
+            </div>
+          )}
+
+          {/* Pre-Import Dry-Run Action Preview */}
+          {file && !result && mappedRows.length > 0 && (
+            <div className="rounded-xl border border-slate-300 dark:border-slate-700 overflow-hidden bg-white dark:bg-[#181A1E]">
+              <div className="px-3 py-2 bg-slate-100 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between text-[11px] font-bold">
+                <span>Pre-Execution Preview (First {Math.min(mappedRows.length, 15)} of {mappedRows.length} rows)</span>
+                <span className="text-slate-600 dark:text-slate-300">
+                  Mode: {importMode === "STRICT" ? "ADD NEW" : "UPDATE EXISTING (1=Deactivate, 0=Active)"}
+                </span>
+              </div>
+              <div className="max-h-48 overflow-auto">
+                <table className="w-full text-left border-collapse text-[11px]">
+                  <thead className="sticky top-0 bg-slate-50 dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700">
+                    <tr>
+                      <th className="px-2.5 py-1.5">Row</th>
+                      <th className="px-2.5 py-1.5">Code / ID</th>
+                      <th className="px-2.5 py-1.5">Name</th>
+                      <th className="px-2.5 py-1.5">Predicted Action</th>
+                      <th className="px-2.5 py-1.5">Reason / Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                    {mappedRows.slice(0, 15).map((r, i) => {
+                      const rawAction = String(r.action ?? r.Action ?? "").trim();
+                      const missing = !r.empCode && !r.email && !r.name;
+                      let predicted = importMode === "STRICT" ? "ADD NEW" : "UPDATE";
+                      let badgeCls = "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300";
+                      let reason = "Ready to apply";
+
+                      if (missing) {
+                        predicted = "SKIP / BLOCK";
+                        badgeCls = "bg-rose-100 text-rose-800 dark:bg-rose-950/50 dark:text-rose-300";
+                        reason = "Missing required empCode / email / name";
+                      } else if (importMode === "UPSERT" && rawAction === "1") {
+                        predicted = "DEACTIVATE (action=1)";
+                        badgeCls = "bg-rose-100 text-rose-800 dark:bg-rose-950/50 dark:text-rose-300";
+                        reason = "Will deactivate/delete matching record";
+                      } else if (importMode === "UPSERT" && rawAction === "0") {
+                        predicted = "ACTIVATE (action=0)";
+                        badgeCls = "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300";
+                        reason = "Will activate matching record";
+                      } else if (importMode === "UPSERT") {
+                        predicted = "UPDATE FIELDS";
+                        badgeCls = "bg-indigo-100 text-indigo-800 dark:bg-indigo-950/50 dark:text-indigo-300";
+                        reason = "Will overwrite matching fields";
+                      }
+
+                      return (
+                        <tr key={i}>
+                          <td className="px-2.5 py-1 font-mono">{i + 2}</td>
+                          <td className="px-2.5 py-1 font-mono">{r.empCode || r.empid || "—"}</td>
+                          <td className="px-2.5 py-1">{r.name || "—"}</td>
+                          <td className="px-2.5 py-1">
+                            <span className={`px-1.5 py-0.5 rounded font-bold text-[10px] ${badgeCls}`}>
+                              {predicted}
+                            </span>
+                          </td>
+                          <td className="px-2.5 py-1 text-slate-600 dark:text-slate-400">{reason}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
 

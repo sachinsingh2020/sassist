@@ -699,13 +699,14 @@ export async function markPositionVacant(employeeId: string, reason: string) {
  */
 export async function occupyVacantWithExistingEmployee(
   vacantPositionEmployeeId: string,
-  targetEmployeeId: string
+  targetEmployeeId: string,
+  updateReportingHead = false
 ) {
   const actor = await getCurrentActor();
   const [vacantEmp, targetEmp] = await Promise.all([
     prisma.employee.findUnique({
       where: { id: vacantPositionEmployeeId },
-      include: { directReports: true },
+      include: { directReports: true, manager: { select: { id: true, status: true } } },
     }),
     prisma.employee.findUnique({
       where: { id: targetEmployeeId },
@@ -719,12 +720,15 @@ export async function occupyVacantWithExistingEmployee(
     throw new Error("Selected employee not found.");
   }
 
-  // Reactivate target employee (if it was deactivated / original ID) & inherit vacant hierarchy
+  const vacantRhIsVacant = vacantEmp.manager?.status === "VACANT";
+  const shouldChangeRh = updateReportingHead && !vacantRhIsVacant && Boolean(vacantEmp.managerId);
+
+  // Reactivate target employee & optionally change reporting head
   const updatedTarget = await prisma.employee.update({
     where: { id: targetEmp.id },
     data: {
       status: "ACTIVE",
-      managerId: vacantEmp.managerId ?? targetEmp.managerId,
+      ...(shouldChangeRh ? { managerId: vacantEmp.managerId } : {}),
       modifiedBy: actor.loginId,
       modifiedName: actor.name,
     },
@@ -750,7 +754,7 @@ export async function occupyVacantWithExistingEmployee(
     actorEmail: actor.email,
     actorName: actor.name,
     newValues: updatedTarget,
-    reason: `Vacant ID ${vacantEmp.empid || vacantEmp.empCode} occupied by ${updatedTarget.name} (${updatedTarget.empid || updatedTarget.empCode}).`,
+    reason: `Vacant ID ${vacantEmp.empid || vacantEmp.empCode} occupied by ${updatedTarget.name} (${updatedTarget.empid || updatedTarget.empCode}). ${shouldChangeRh ? "Reporting head updated." : "Team & data assigned only (current RH kept)."}`,
   });
 
   revalidatePath("/employees");
@@ -909,6 +913,18 @@ export async function toggleEmployeeStatus(
   // Intercept switching to VACANT to execute proper dummy VE<id> logic
   if (newStatus === "VACANT" && existing.status !== "VACANT") {
     return await markPositionVacant(employeeId, reason || "Position marked vacant");
+  }
+
+  // If reactivating an employee whose V<empid> dummy vacant placeholder exists, replace & remove placeholder automatically
+  if (newStatus === "ACTIVE" && existing.status === "INACTIVE") {
+    const cleanOld = (existing.empid || `E${existing.cmpid}${existing.empSeq || 1}`).replace(/-/g, "");
+    const vacantId = cleanOld.startsWith("V") ? cleanOld : `V${cleanOld}`;
+    const placeholder = await prisma.employee.findFirst({
+      where: { cmpid: existing.cmpid, empid: vacantId, status: "VACANT" },
+    });
+    if (placeholder) {
+      return await occupyVacantWithExistingEmployee(placeholder.id, existing.id, false);
+    }
   }
 
   const updateData: any = {

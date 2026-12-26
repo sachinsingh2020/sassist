@@ -111,6 +111,8 @@ export default function CustomFieldsAdminPage() {
   const currentPanelKey = moduleToPanelMap[selectedModule] || "EMPLOYEE_MASTER";
   const [disabledSystemKeys, setDisabledSystemKeys] = useState<Record<string, boolean>>({});
   const [systemLabelOverrides, setSystemLabelOverrides] = useState<Record<string, string>>({});
+  const [systemValidationOverrides, setSystemValidationOverrides] = useState<Record<string, string>>({});
+  const [sourceFilter, setSourceFilter] = useState<"ALL" | "SYSTEM" | "MANUAL">("ALL");
   const [editingSystemKey, setEditingSystemKey] = useState<string | null>(null);
   const [editingSystemLabel, setEditingSystemLabel] = useState("");
 
@@ -182,6 +184,7 @@ export default function CustomFieldsAdminPage() {
       const s = await getSystemFieldSettings(mod);
       setDisabledSystemKeys(s.disabledKeys);
       setSystemLabelOverrides(s.labelOverrides);
+      setSystemValidationOverrides(s.validationOverrides || {});
     } catch {
       // ignore
     }
@@ -518,169 +521,170 @@ export default function CustomFieldsAdminPage() {
           </div>
         </div>
 
-        {loading ? (
-          <div className="p-12 text-center text-xs text-slate-500">
-            <RefreshCw className="w-5 h-5 mx-auto animate-spin mb-2 text-rose-500" />
-            Loading dynamic field metadata...
-          </div>
-        ) : fields.length === 0 ? (
-          <div className="p-12 text-center space-y-3">
-            <div className="w-12 h-12 mx-auto rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400">
-              <Sliders className="w-6 h-6" />
-            </div>
-            <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-              No custom fields configured for {selectedModule}
-            </h3>
-            <p className="text-xs text-slate-500 max-w-sm mx-auto">
-              Add custom attributes such as compliance numbers, specialized tiers, coordinates, or dependent dropdowns without touching code.
-            </p>
-            <div className="pt-2 flex justify-center gap-3">
+        {/* Single Unified Table: All / System / Manual Filter Pills */}
+        <div className="px-4 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/30 flex items-center justify-between flex-wrap gap-2">
+          <div className="flex items-center gap-1">
+            {(["ALL", "SYSTEM", "MANUAL"] as const).map((sf) => (
               <button
-                onClick={handleSeedDefaults}
-                className="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white transition shadow-sm"
+                key={sf}
+                type="button"
+                onClick={() => setSourceFilter(sf)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition border ${
+                  sourceFilter === sf
+                    ? "bg-[#2E526E] text-white border-[#2E526E]"
+                    : "bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100"
+                }`}
               >
-                Seed Recommended Fields
+                {sf === "ALL"
+                  ? `All (${systemFieldsForModule.length + filteredFields.length})`
+                  : sf === "SYSTEM"
+                  ? `System (${systemFieldsForModule.length})`
+                  : `Manual (${filteredFields.length})`}
               </button>
-              <button
-                onClick={handleOpenCreate}
-                className="px-3.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition"
-              >
-                Create First Field
-              </button>
-            </div>
+            ))}
           </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/20 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-                  <th className="px-4 py-3">Order</th>
-                  <th className="px-4 py-3">Field Label & Key</th>
-                  <th className="px-4 py-3">Data Type</th>
-                  <th className="px-4 py-3">Validations</th>
-                  <th className="px-4 py-3">Display Rules</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
-                {filteredFields.map((f, index) => (
-                  <tr
-                    key={f.id}
-                    className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition"
-                  >
-                    {/* Order */}
-                    <td className="px-4 py-3 font-mono text-slate-600 dark:text-slate-400">
-                      #{f.sortOrder || index + 1}
-                    </td>
+          <span className="text-[11px] text-slate-500">
+            Edit label, data type, or validation for any System or Manual field
+          </span>
+        </div>
 
-                    {/* Label & Key */}
-                    <td className="px-4 py-3">
-                      <div className="font-semibold text-slate-900 dark:text-slate-100">
-                        {f.label}
-                      </div>
-                      <div className="font-mono text-[11px] text-slate-600 dark:text-slate-400">
-                        customFields.{f.name}
-                      </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/30 text-[11px] font-semibold text-slate-600 dark:text-slate-300 uppercase">
+                <th className="px-4 py-2.5">Field Key</th>
+                <th className="px-4 py-2.5">Display Label</th>
+                <th className="px-4 py-2.5">Source</th>
+                <th className="px-4 py-2.5">Data Type / Validation</th>
+                <th className="px-4 py-2.5 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+              {(sourceFilter === "ALL" || sourceFilter === "SYSTEM") &&
+                systemFieldsForModule.map((col) => {
+                  const effectiveLabel = systemLabelOverrides[col.key] || col.label;
+                  const effectiveType = systemValidationOverrides[col.key] || "TEXT";
+                  return (
+                    <tr key={`sys-${col.key}`} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                      <td className="px-4 py-2 font-mono text-[11px] text-indigo-600 dark:text-indigo-400">
+                        {col.key}
+                      </td>
+                      <td className="px-4 py-2 font-semibold text-slate-900 dark:text-slate-100">
+                        {editingSystemKey === col.key ? (
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              value={editingSystemLabel}
+                              onChange={(e) => setEditingSystemLabel(e.target.value)}
+                              className="px-2 py-1 text-xs rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950"
+                            />
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                const nextLabel = editingSystemLabel.trim() || col.label;
+                                setSystemLabelOverrides((prev) => ({ ...prev, [col.key]: nextLabel }));
+                                setEditingSystemKey(null);
+                                await saveSystemFieldSetting({
+                                  moduleKey: selectedModule,
+                                  fieldKey: col.key,
+                                  label: nextLabel,
+                                  enabled: true,
+                                  category: col.category,
+                                  validationType: effectiveType,
+                                });
+                              }}
+                              className="px-2 py-1 rounded bg-emerald-600 text-white text-[10px] font-semibold"
+                            >
+                              Save
+                            </button>
+                          </div>
+                        ) : (
+                          effectiveLabel
+                        )}
+                      </td>
+                      <td className="px-4 py-2">
+                        <span className="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-[10px] font-semibold">
+                          System
+                        </span>
+                      </td>
+                      <td className="px-4 py-2">
+                        <select
+                          value={effectiveType}
+                          onChange={async (e) => {
+                            const nextType = e.target.value;
+                            setSystemValidationOverrides((prev) => ({ ...prev, [col.key]: nextType }));
+                            await saveSystemFieldSetting({
+                              moduleKey: selectedModule,
+                              fieldKey: col.key,
+                              label: effectiveLabel,
+                              enabled: true,
+                              category: col.category,
+                              validationType: nextType,
+                            });
+                          }}
+                          className="h-7 px-2 text-[11px] font-semibold rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100"
+                        >
+                          <option value="DEFAULT">DEFAULT (Any Text)</option>
+                          <option value="TEXT">TEXT</option>
+                          <option value="NUMBER">NUMBER</option>
+                          <option value="EMAIL">EMAIL</option>
+                          <option value="PHONE">PHONE</option>
+                          <option value="DATE">DATE</option>
+                          <option value="ALPHANUMERIC">ALPHANUMERIC</option>
+                          <option value="CURRENCY">CURRENCY</option>
+                        </select>
+                      </td>
+                      <td className="px-4 py-2 text-right">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingSystemKey(col.key);
+                            setEditingSystemLabel(effectiveLabel);
+                          }}
+                          className="p-1 text-slate-500 hover:text-indigo-600 rounded"
+                          title="Edit Field Label"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              {(sourceFilter === "ALL" || sourceFilter === "MANUAL") &&
+                filteredFields.map((f) => (
+                  <tr key={`manual-${f.id}`} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                    <td className="px-4 py-2 font-mono text-[11px] text-rose-600 dark:text-rose-400">
+                      {f.name}
                     </td>
-
-                    {/* Data Type */}
-                    <td className="px-4 py-3">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border border-rose-200 dark:border-rose-900/50">
-                        {f.dataType}
+                    <td className="px-4 py-2 font-semibold text-slate-900 dark:text-slate-100">
+                      {f.label}
+                    </td>
+                    <td className="px-4 py-2">
+                      <span className="px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-semibold">
+                        Manual
                       </span>
                     </td>
-
-                    {/* Validations */}
-                    <td className="px-4 py-3 space-y-1">
-                      <div className="flex flex-wrap gap-1">
-                        {f.isRequired ? (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-red-100 text-red-800 dark:bg-red-950/50 dark:text-red-300">
-                            Required
-                          </span>
-                        ) : (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400">
-                            Optional
-                          </span>
-                        )}
-                        {f.minVal !== null && f.minVal !== undefined && (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">
-                            min:{f.minVal}
-                          </span>
-                        )}
-                        {f.maxVal !== null && f.maxVal !== undefined && (
-                          <span className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300">
-                            max:{f.maxVal}
-                          </span>
-                        )}
-                        {f.regexPattern && (
-                          <span
-                            className="px-1.5 py-0.5 rounded text-[10px] font-mono bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300"
-                            title={f.regexPattern}
-                          >
-                            Regex
-                          </span>
-                        )}
-                      </div>
+                    <td className="px-4 py-2">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900/50 text-[10px] font-semibold">
+                        {f.dataType}
+                        {f.isRequired ? " • Required" : ""}
+                      </span>
                     </td>
-
-                    {/* Display Rules */}
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2 text-[11px] text-slate-600 dark:text-slate-400">
-                        <span
-                          className={`flex items-center gap-1 ${
-                            f.showInList ? "text-emerald-600 dark:text-emerald-400 font-medium" : "opacity-40"
-                          }`}
-                        >
-                          <FileSpreadsheet className="w-3 h-3" /> List View
-                        </span>
-                        <span>•</span>
-                        <span
-                          className={`flex items-center gap-1 ${
-                            f.showInDetail ? "text-indigo-600 dark:text-indigo-400 font-medium" : "opacity-40"
-                          }`}
-                        >
-                          <Eye className="w-3 h-3" /> Detail Panel
-                        </span>
-                      </div>
-                    </td>
-
-                    {/* Status */}
-                    <td className="px-4 py-3">
-                      <button
-                        onClick={() => handleToggleActive(f)}
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold transition ${
-                          f.isActive
-                            ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
-                            : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
-                        }`}
-                      >
-                        {f.isActive ? (
-                          <>
-                            <CheckCircle2 className="w-3 h-3 text-emerald-500" /> Active
-                          </>
-                        ) : (
-                          <>
-                            <XCircle className="w-3 h-3 text-slate-400" /> Inactive
-                          </>
-                        )}
-                      </button>
-                    </td>
-
-                    {/* Actions */}
-                    <td className="px-4 py-3 text-right">
-                      <div className="flex items-center justify-end gap-2">
+                    <td className="px-4 py-2 text-right">
+                      <div className="inline-flex items-center gap-1">
                         <button
+                          type="button"
                           onClick={() => handleOpenEdit(f)}
-                          className="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 rounded-lg transition"
-                          title="Edit Field"
+                          className="p-1 text-slate-500 hover:text-indigo-600 rounded"
+                          title="Edit Data Type & Validations"
                         >
                           <Edit2 className="w-3.5 h-3.5" />
                         </button>
                         <button
+                          type="button"
                           onClick={() => handleDelete(f.id, f.name)}
-                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg transition"
-                          title="Deactivate Field"
+                          className="p-1 text-slate-400 hover:text-rose-600 rounded"
+                          title="Delete Field"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -688,133 +692,6 @@ export default function CustomFieldsAdminPage() {
                     </td>
                   </tr>
                 ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      {/* Core System Schema Fields (Enable/Disable & Edit for every system field) */}
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/80 shadow-sm overflow-hidden">
-        <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-950/40">
-          <div className="flex items-center gap-2">
-            <Settings2 className="w-4 h-4 text-[#3B5E78] dark:text-[#76A2C4]" />
-            <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
-              System Schema Fields ({systemFieldsForModule.length})
-            </h2>
-          </div>
-          <span className="text-[11px] text-slate-500">
-            All System & Manual fields in one place
-          </span>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/30 text-[11px] font-semibold text-slate-500 uppercase">
-                <th className="px-4 py-2.5">Field Key</th>
-                <th className="px-4 py-2.5">Display Label</th>
-                <th className="px-4 py-2.5">Source</th>
-                <th className="px-4 py-2.5">Category</th>
-                <th className="px-4 py-2.5 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-              {systemFieldsForModule.map((col) => {
-                const effectiveLabel = systemLabelOverrides[col.key] || col.label;
-                return (
-                  <tr key={`sys-${col.key}`} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
-                    <td className="px-4 py-2 font-mono text-[11px] text-indigo-600 dark:text-indigo-400">
-                      {col.key}
-                    </td>
-                    <td className="px-4 py-2 font-semibold text-slate-900 dark:text-slate-100">
-                      {editingSystemKey === col.key ? (
-                        <div className="flex items-center gap-1.5">
-                          <input
-                            type="text"
-                            value={editingSystemLabel}
-                            onChange={(e) => setEditingSystemLabel(e.target.value)}
-                            className="px-2 py-1 text-xs rounded border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950"
-                          />
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              const nextLabel = editingSystemLabel.trim() || col.label;
-                              setSystemLabelOverrides((prev) => ({ ...prev, [col.key]: nextLabel }));
-                              setEditingSystemKey(null);
-                              await saveSystemFieldSetting({
-                                moduleKey: selectedModule,
-                                fieldKey: col.key,
-                                label: nextLabel,
-                                enabled: true,
-                                category: col.category,
-                              });
-                            }}
-                            className="px-2 py-1 rounded bg-emerald-600 text-white text-[10px] font-semibold"
-                          >
-                            Save
-                          </button>
-                        </div>
-                      ) : (
-                        effectiveLabel
-                      )}
-                    </td>
-                    <td className="px-4 py-2">
-                      <span className="px-2 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[10px] font-semibold">
-                        System
-                      </span>
-                    </td>
-                    <td className="px-4 py-2">
-                      <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold">
-                        {col.category}
-                      </span>
-                    </td>
-                    <td className="px-4 py-2 text-right">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingSystemKey(col.key);
-                          setEditingSystemLabel(effectiveLabel);
-                        }}
-                        className="p-1 text-slate-500 hover:text-indigo-600 rounded"
-                        title="Edit Field Label"
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-              {filteredFields.map((f) => (
-                <tr key={`manual-${f.id}`} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/30">
-                  <td className="px-4 py-2 font-mono text-[11px] text-rose-600 dark:text-rose-400">
-                    {f.name}
-                  </td>
-                  <td className="px-4 py-2 font-semibold text-slate-900 dark:text-slate-100">
-                    {f.label}
-                  </td>
-                  <td className="px-4 py-2">
-                    <span className="px-2 py-0.5 rounded bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[10px] font-semibold">
-                      Manual
-                    </span>
-                  </td>
-                  <td className="px-4 py-2">
-                    <span className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold">
-                      {f.dataType}
-                    </span>
-                  </td>
-                  <td className="px-4 py-2 text-right">
-                    <button
-                      type="button"
-                      onClick={() => handleOpenEdit(f)}
-                      className="p-1 text-slate-500 hover:text-indigo-600 rounded"
-                      title="Edit Manual Field"
-                    >
-                      <Edit2 className="w-3.5 h-3.5" />
-                    </button>
-                  </td>
-                </tr>
-              ))}
             </tbody>
           </table>
         </div>

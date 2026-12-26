@@ -6,12 +6,9 @@ import { revalidatePath } from "next/cache";
 export interface SystemFieldSettingMap {
   disabledKeys: Record<string, boolean>;
   labelOverrides: Record<string, string>;
+  validationOverrides: Record<string, string>;
 }
 
-/**
- * Loads persisted Enable/Disable state and custom label overrides for ANY module's system fields
- * from the existing EmployeeFieldSetting table (module + fieldKey unique composite).
- */
 export async function getSystemFieldSettings(moduleKey: string): Promise<SystemFieldSettingMap> {
   const rows = await prisma.employeeFieldSetting.findMany({
     where: { module: moduleKey },
@@ -19,6 +16,7 @@ export async function getSystemFieldSettings(moduleKey: string): Promise<SystemF
 
   const disabledKeys: Record<string, boolean> = {};
   const labelOverrides: Record<string, string> = {};
+  const validationOverrides: Record<string, string> = {};
 
   for (const row of rows) {
     if (row.showInCreateForm === false) {
@@ -27,9 +25,12 @@ export async function getSystemFieldSettings(moduleKey: string): Promise<SystemF
     if (row.label && row.label.trim()) {
       labelOverrides[row.fieldKey] = row.label.trim();
     }
+    if (row.validationType && row.validationType.trim()) {
+      validationOverrides[row.fieldKey] = row.validationType.trim();
+    }
   }
 
-  return { disabledKeys, labelOverrides };
+  return { disabledKeys, labelOverrides, validationOverrides };
 }
 
 /**
@@ -41,6 +42,7 @@ export async function saveSystemFieldSetting(params: {
   label: string;
   enabled: boolean;
   category?: string;
+  validationType?: string;
 }) {
   const saved = await prisma.employeeFieldSetting.upsert({
     where: {
@@ -52,13 +54,14 @@ export async function saveSystemFieldSetting(params: {
     update: {
       label: params.label.trim(),
       showInCreateForm: params.enabled,
+      ...(params.validationType ? { validationType: params.validationType } : {}),
     },
     create: {
       module: params.moduleKey,
       fieldKey: params.fieldKey,
       label: params.label.trim(),
       category: params.category || "CORE",
-      validationType: "DEFAULT",
+      validationType: params.validationType || "DEFAULT",
       showInCreateForm: params.enabled,
       requiredOnCreate: false,
       formFieldOrder: 0,

@@ -4,22 +4,22 @@
 
 :root {
   --background: #F4F3EF;
-  --surface: #D6D3CB;
-  --foreground: #1E2228;
-  --muted: #4B5563;
-  --accent: #3B5E78;
+  --surface: #D0CDC4;
+  --foreground: #111317;
+  --muted: #374151;
+  --accent: #2E526E;
   --card-bg: #FFFFFF;
-  --card-border: #CBD5E1;
+  --card-border: #94A3B8;
 }
 
 .dark {
-  --background: #181A1E;
-  --surface: #23262C;
-  --foreground: #F1F5F9;
-  --muted: #9CA3AF;
-  --accent: #76A2C4;
-  --card-bg: #22252B;
-  --card-border: #3B4252;
+  --background: #14161A;
+  --surface: #1F2228;
+  --foreground: #F8FAFC;
+  --muted: #CBD5E1;
+  --accent: #8AB4D6;
+  --card-bg: #1D2026;
+  --card-border: #4B5563;
 }
 
 @theme inline {
@@ -35,7 +35,7 @@ body {
   transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-/* Crisp, Eye-Friendly Matte Surfaces with High Contrast */
+/* High-Contrast Matte Surfaces (Dim-Light Friendly) */
 .matte-surface {
   background-color: var(--background);
   color: var(--foreground);
@@ -48,11 +48,11 @@ body {
 }
 
 .matte-subtle {
-  background-color: #E8E6DF;
+  background-color: #E2DFD7;
   color: var(--foreground);
 }
 .dark .matte-subtle {
-  background-color: #202329;
+  background-color: #242830;
   color: var(--foreground);
 }
 
@@ -65,7 +65,7 @@ body {
 }
 .dark .matte-accent-btn {
   background-color: var(--accent);
-  color: #111317;
+  color: #0F1115;
 }
 
 /* Crisp Scrollbar */
@@ -77,12 +77,12 @@ body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #94A3B8;
+  background: #64748B;
   border-radius: 9999px;
 }
 .dark ::-webkit-scrollbar-thumb {
-  background: #475569;
+  background: #64748B;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #64748B;
+  background: #475569;
 }
